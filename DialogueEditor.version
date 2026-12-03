@@ -1,0 +1,12 @@
+{
+    "masterVersionFile":"https://raw.githubusercontent.com/SirHartley/Dialogue-Editor/master/DialogueEditor.version",
+    "modName":"Dialogue.Editor",
+    "modVersion":
+    {
+        "major":1,
+        "minor":0,
+        "patch":"a"
+    },
+    "directDownloadURL":"https://github.com/SirHartley/Dialogue-Editor/releases/download/1.0.a/Dialogue.Editor-1.0.a.zip",
+    "changelogURL":"https://raw.githubusercontent.com/SirHartley/Dialogue-Editor/refs/heads/master/Changelog",
+}

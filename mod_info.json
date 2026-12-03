@@ -1,0 +1,21 @@
+{
+    "id": "dialogueeditor",
+    "name": "Dialogue.Editor",
+    "author": "SirHartley",
+    "utility": true,
+    "version": "1.0.a",
+    "description": "Edit dialogue text and options in game and write the changes back into your mod's rules.csv. Ctrl+E in a dialog.",
+    "gameVersion": "0.98.5a-RC6",
+    "jars": ["jars/DialogueEditor.jar"],
+    "modPlugin": "dialogueeditor.DialogueEditorModPlugin",
+    "dependencies": [
+        {
+            "id": "patchlib",
+            "name": "! PatchLib !",
+        },
+        {
+            "id": "lw_lazylib",
+            "name": "LazyLib",
+        },
+    ]
+}

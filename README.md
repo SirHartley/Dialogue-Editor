@@ -1,3 +1,49 @@
 # Dialogue.Editor
 
-In game dialogue editor for Starsector mod authors.
+A tool for mod authors. Edit dialogue text and options in game, see the change at once, and write it back into your mod's `rules.csv`.
+
+Press **Ctrl+E** in any interaction dialog. An editor opens over the side panel with the paragraphs and options the dialog has shown. Pick one, change the text, press **Apply**. **Save** writes all applied edits into the rules files.
+
+## Requirements
+
+- Starsector 0.98.5a
+- [PatchLib](https://github.com/Lukas22041/PatchLib)
+- LazyLib
+
+## Installation
+
+1. Download the ZIP from the [latest release](https://github.com/SirHartley/Dialogue-Editor/releases/latest).
+2. Extract it into `Starsector/mods/`.
+3. Enable Dialogue.Editor and its dependencies in the launcher.
+
+Safe to add or remove during a campaign. Supports Version Checker.
+
+## What you can edit
+
+| Entry | What changes in the file |
+|---|---|
+| Text | The rule's Text cell. With `OR` variants, only the variant that was shown. An empty variant is removed. |
+| AddText, AddTextSmall | The text argument of that line in the Script cell, with all its variants. |
+| Option | The label in the Options cell, or in the `SetOptionText` line that set it. |
+| Option colour | The `SetOptionColor` line for that option. Default removes it, a new colour adds one to the row that sets the label. Presets plus any value `SetOptionColor` takes (`r,g,b,a`, a faction id, a settings colour, a `$variable`). |
+
+`$tokens` stay as you type them and are replaced when the paragraph shows.
+
+Every row Save changes gets a line in its notes cell: `edited ingame - for review - changes: <list>`, so you can find and review the edits later. A text edit on a row with text highlights adds `check highlights`: highlights match words, so they stop working when those words change.
+
+## Limits
+
+- Only rows in an enabled mod's rules files can be saved. Vanilla rows and text added by code (hub missions, bar events, fleet encounters, descriptions) show as read only or not at all.
+- Option labels in the Options cell can't hold a colon; use `SetOptionText` for those.
+- Save checks that the file still holds the text you started from, and that the new file reads back with every other row unchanged. If not, nothing is written for that file.
+- A colour line you add or remove shows at once, but the loaded rule keeps its old script until the game restarts.
+- Applied edits wait for Save until the game closes, also when you close the editor or the dialog.
+- Opening the editor reads the rules files of every enabled mod that mention a shown rule. With large rules files this can take a second.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
+
+## Development
+
+See [build and release instructions](docs/RELEASE.md) and the [code reference](docs/ARCHITECTURE.md).

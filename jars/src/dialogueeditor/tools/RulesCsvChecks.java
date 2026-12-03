@@ -1,0 +1,181 @@
+package dialogueeditor.tools;
+
+import dialogueeditor.rules.RowEdits;
+import dialogueeditor.rules.RulesCsv;
+import dialogueeditor.rules.ScriptTokens;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Map;
+
+// headless checks for the rules.csv reader and writer; an optional path also round trips a real rules file
+public final class RulesCsvChecks {
+
+    private static final String HEADER = "id,trigger,conditions,script,text,options,notes\n";
+
+    private static int checks;
+
+    private RulesCsvChecks() {
+    }
+
+    public static void main(String[] args) throws Exception {
+        checkParse();
+        checkWrite();
+        checkVariants();
+        checkOptions();
+        checkScript();
+        checkReview();
+        for (String arg : args) checkFile(Path.of(arg));
+        System.out.println("Rules csv: " + checks + " checks passed");
+    }
+
+    private static void checkParse() {
+        String file = "\ufeff" + HEADER
+                + "# comment row,\"with, comma\"\n"
+                + "\n"
+                + "a1,OpenInteractionDialog,,\"AddText \"\"Hi\"\"\",\"Line one\nLine two\",\"opt1:Go\n0:opt2:Stay\",\n"
+                + "a2,X,,,It\u2019s fine,,\n"
+                + "a3,X,,,\u201cquoted\u201d,,\n"
+                + "a1,Y,,,duplicate,,\n";
+        RulesCsv csv = RulesCsv.parse(bytes(file));
+        require(csv.header().equals(List.of("id", "trigger", "conditions", "script", "text", "options", "notes")), "header with bom");
+        require(csv.rows().size() == 5, "comment kept, empty line skipped");
+        require(csv.rows().get(0).comment(), "comment row");
+        RulesCsv.Row a1 = csv.row("a1");
+        require(a1.value(csv.column("script")).equals("AddText \"Hi\""), "doubled quotes");
+        require(a1.value(csv.column("text")).equals("Line one\nLine two"), "multi line cell");
+        require(a1.value(csv.column("trigger")).equals("OpenInteractionDialog"), "first row with an id wins");
+        require(csv.row("a2").value(csv.column("text")).equals("It's fine"), "curly single reads as '");
+        require(csv.row("a3").value(csv.column("text")).equals("quoted"), "curly doubles act as quotes");
+
+        RulesCsv crlf = RulesCsv.parse(bytes(file.replace("\n", "\r\n")));
+        require(crlf.row("a1").value(crlf.column("text")).equals("Line one\nLine two"), "crlf dropped from values");
+        require(crlf.rows().size() == 5, "crlf rows");
+    }
+
+    private static void checkWrite() {
+        String file = HEADER + "a1,X,,,\"Old text\",,\nb1,Y,,,Keep me,,note\nc1,Z\n";
+        RulesCsv csv = RulesCsv.parse(bytes(file));
+        byte[] out = csv.write(Map.of(csv.row("a1"), Map.of(csv.column("text"), "New \"quoted\" text")));
+        String written = string(out);
+        require(written.equals(HEADER + "a1,X,,,\"New \"\"quoted\"\" text\",,\nb1,Y,,,Keep me,,note\nc1,Z\n"), "only the cell changes");
+        require(RulesCsv.parse(out).row("a1").value(4).equals("New \"quoted\" text"), "reads back");
+
+        out = csv.write(Map.of(csv.row("c1"), Map.of(csv.column("notes"), "n")));
+        require(string(out).endsWith("c1,Z,,,,,\"n\"\n"), "short row gets its missing columns");
+
+        out = csv.write(Map.of(csv.row("a1"), Map.of(csv.column("text"), "\u201ccurly\u201d")));
+        require(RulesCsv.parse(out).row("a1").value(4).equals("\"curly\""), "curly doubles straightened");
+
+        RulesCsv crlf = RulesCsv.parse(bytes(file.replace("\n", "\r\n")));
+        out = crlf.write(Map.of(crlf.row("a1"), Map.of(crlf.column("text"), "two\nlines")));
+        require(string(out).contains("\"two\r\nlines\""), "crlf file keeps crlf");
+        require(string(out).contains("b1,Y,,,Keep me,,note\r\n"), "crlf rest untouched");
+
+        out = csv.write(Map.of(csv.row("a1"), Map.of(csv.column("text"), "")));
+        require(string(out).startsWith(HEADER + "a1,X,,,,,\n"), "empty value writes an empty cell");
+        require(csv.write(Map.of()).length == file.length(), "no changes, same bytes");
+    }
+
+    private static void checkVariants() {
+        String cell = "First\nOR\nSecond\nOR\nThird\n\n";
+        List<RowEdits.Piece> pieces = RowEdits.variants(cell);
+        require(pieces.size() == 3 && pieces.get(1).text().equals("Second"), "variants split");
+        require(RowEdits.replaceVariant(cell, 1, "Second", "Two  ").equals("First\nOR\nTwo\nOR\nThird\n\n"), "variant replaced");
+        require(RowEdits.replaceVariant(cell, 0, "First", "").equals("Second\nOR\nThird\n\n"), "first variant removed");
+        require(RowEdits.replaceVariant(cell, 2, "Third", "").equals("First\nOR\nSecond\n\n"), "last variant removed");
+        require(RowEdits.replaceVariant("Only", 0, "Only", "").isEmpty(), "single variant emptied");
+        require(RowEdits.replaceVariant("It\u2019s", 0, "It's", "Its").equals("Its"), "curly quote matches straight");
+        editFails(() -> RowEdits.replaceVariant(cell, 1, "Changed", "x"), "stale text rejected");
+        editFails(() -> RowEdits.replaceVariant(cell, 5, "Second", "x"), "missing variant rejected");
+    }
+
+    private static void checkOptions() {
+        String cell = "\n opt1:Go there\n#hidden:x\n10:opt2:Stay\n";
+        List<RowEdits.OptionLine> options = RowEdits.options(cell);
+        require(options.size() == 2 && options.get(0).id().equals("opt1"), "option ids, comment line skipped");
+        require(options.get(1).id().equals("opt2") && options.get(1).text().equals("Stay"), "ordered option");
+        require(RowEdits.replaceOptionText(cell, "opt2", "Stay", "Leave").equals("\n opt1:Go there\n#hidden:x\n10:opt2:Leave\n"), "ordered label replaced");
+        require(RowEdits.replaceOptionText(cell, "opt1", "Go there", "Go").equals("\n opt1:Go\n#hidden:x\n10:opt2:Stay\n"), "label replaced");
+        editFails(() -> RowEdits.replaceOptionText(cell, "opt1", "Go there", "a:b"), "colon rejected");
+        editFails(() -> RowEdits.replaceOptionText(cell, "opt1", "Go there", "a\nb"), "newline rejected");
+        editFails(() -> RowEdits.replaceOptionText(cell, "opt1", "Nope", "x"), "stale label rejected");
+    }
+
+    private static void checkScript() {
+        List<ScriptTokens.Token> tokens = ScriptTokens.tokenize("AddText \"Say \\\"hi\\\"\\nnow\" bad");
+        require(tokens.size() == 3 && tokens.get(1).string().equals("Say \"hi\"\nnow"), "quoted token with escapes");
+        require(tokens.get(2).string().equals("bad"), "plain token after quotes");
+        require(!ScriptTokens.tokenize("AddText \"$x\"").get(1).variable(), "quoted $ is a literal");
+        require(ScriptTokens.tokenize("$a = -1").size() == 3, "minus before digit stays in the number");
+        require(ScriptTokens.quote("a\"b\\c\nd").equals("\"a\\\"b\\\\c\\nd\""), "quote escapes");
+
+        String cell = "  SetShortcut x \"ESCAPE\"\n# AddText \"Hi\"\nAddText \"Hi\" good\nSetOptionColor opt1 bad\n";
+        String out = RowEdits.replaceArg(cell, "AddText", "Hi", 0, "Hi", ScriptTokens.quote("Hello \"you\""));
+        require(out.equals("  SetShortcut x \"ESCAPE\"\n# AddText \"Hi\"\nAddText \"Hello \\\"you\\\"\" good\nSetOptionColor opt1 bad\n"), "AddText argument replaced");
+        require(RowEdits.colorOf(cell, "opt1").equals("bad"), "colour read");
+        require(RowEdits.setOptionColor(cell, "opt1", "story").endsWith("SetOptionColor opt1 story\n"), "colour changed");
+        require(RowEdits.setOptionColor(cell, "opt1", null).equals("  SetShortcut x \"ESCAPE\"\n# AddText \"Hi\"\nAddText \"Hi\" good\n"), "colour line removed");
+        require(RowEdits.setOptionColor(cell, "opt2", "255,0,0,255").equals(cell.stripTrailing() + "\nSetOptionColor opt2 255,0,0,255\n"), "colour line added");
+        require(RowEdits.setOptionColor("", "opt2", "my colour").equals("SetOptionColor opt2 \"my colour\""), "colour added to empty cell");
+        require(RowEdits.setOptionColor("SetOptionColor opt1 bad", "opt1", null).isEmpty(), "only line removed");
+        require(RowEdits.hasHighlights("AddText x\nSetTextHighlights a b"), "highlights found");
+        require(!RowEdits.hasHighlights("# SetTextHighlights a b"), "commented highlights ignored");
+        editFails(() -> RowEdits.replaceArg(cell, "AddText", "Bye", 0, "Bye", "\"x\""), "missing line rejected");
+    }
+
+    private static void checkReview() {
+        String note = RowEdits.addReview("", List.of("text"), "");
+        require(note.equals(RowEdits.REVIEW + " text"), "new note");
+        String merged = RowEdits.addReview("keep this\n" + note, List.of("text", "option opt1 label"), "");
+        require(merged.equals("keep this\n" + RowEdits.REVIEW + " text, option opt1 label"), "note merged");
+        String script = RowEdits.addReview("AddText \"x\"\n", List.of("AddText"), "# ");
+        require(script.equals("AddText \"x\"\n# " + RowEdits.REVIEW + " AddText"), "script comment added");
+        require(RowEdits.script(script).size() == 1, "script comment is skipped by the loader");
+    }
+
+    // edits spread over the file must leave every other row as it was; each write re-reads the whole file
+    private static void checkFile(Path path) throws Exception {
+        byte[] original = Files.readAllBytes(path);
+        long start = System.nanoTime();
+        RulesCsv csv = RulesCsv.parse(original);
+        long parseMs = (System.nanoTime() - start) / 1_000_000;
+        require(csv.write(Map.of()).length == original.length, path + " round trips");
+        int notes = csv.column("notes");
+        List<RulesCsv.Row> rows = csv.rows();
+        int edited = 0;
+        for (int i = 0; i < rows.size(); i += Math.max(1, rows.size() / 8)) {
+            RulesCsv.Row row = rows.get(i);
+            if (row.comment() || row.value(0) == null || csv.row(row.value(0)) != row) continue;
+            csv.write(Map.of(row, Map.of(notes, RowEdits.addReview(row.value(notes), List.of("text"), ""))));
+            edited++;
+        }
+        require(edited > 0, path + " has rows to edit");
+        System.out.println(path + ": " + rows.size() + " rows, parsed in " + parseMs + " ms, " + edited + " edits verified");
+    }
+
+    private static void editFails(Runnable action, String message) {
+        try {
+            action.run();
+        } catch (RowEdits.EditException expected) {
+            checks++;
+            return;
+        }
+        throw new AssertionError(message);
+    }
+
+    private static void require(boolean condition, String message) {
+        if (!condition) throw new AssertionError(message);
+        checks++;
+    }
+
+    private static byte[] bytes(String text) {
+        return text.getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static String string(byte[] bytes) {
+        return new String(bytes, StandardCharsets.UTF_8);
+    }
+}

@@ -1,0 +1,14 @@
+--------------------------- Known issues -----------------------------
+
+None
+
+--------------------------- Notes -----------------------------
+
+None
+
+--------------------------- Changelog -----------------------------
+
+1.0.a - UNRELEASED
+Added - Dialogue editor: Ctrl+E in a dialog opens an editor over the side panel
+Added - Edit rule text, AddText lines, option labels and option colours, shown in the dialog at once
+Added - Save writes the edits into the mod's rules.csv and notes each edited row for review

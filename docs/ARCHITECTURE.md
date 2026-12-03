@@ -1,0 +1,115 @@
+# Architecture
+
+Technical routing for the current implementation, checked against game `0.98.5a-RC9` sources (the `starsector-knowledge` skill), compiled against `0.98.5a-RC6`, and PatchLib `1.1.1`. Code paths below are relative to `jars/src/dialogueeditor/`; data paths are repository-relative. Search the named owner before adding another implementation.
+
+| Reference | Scope |
+|---|---|
+| [CLAUDE.md](../CLAUDE.md) | Workflow, build gate and document upkeep |
+| [README.md](../README.md) | What the mod does, requirements, use, limits |
+| [RELEASE.md](RELEASE.md) | Version numbers, release builder, package contents and publishing |
+| [CHANGELOG.md](CHANGELOG.md) | Change-note format and upkeep for every implementation task |
+
+## Start here
+
+| Change / symptom | Route |
+|---|---|
+| Ctrl+E does nothing | `DialogueEditorModPlugin.onGameLoad` -> `editor/EditorHotkey.processCampaignInputPreCore` -> `CampaignUIAPI.getCurrentInteractionDialog` -> `editor/EditorPanel.toggle` |
+| Editor list is empty or misses a paragraph | PatchLib debug menu (Ctrl+P) for the five `tracking` patches -> `tracking/DialogueTracker.ruleText` / `commandText` -> [shown text contract](#shown-text) |
+| A paragraph shows as read only | `editor/EditorPanel.load` -> `rules/RuleFiles.find` (row not in an enabled mod's rules file) or `editor/TextEntry.readOnly` / `CommandTextEntry.readOnly` |
+| An option is missing from the list | `editor/EditorPanel.options`; only options a recent rule added or relabelled are listed, see [options contract](#options) |
+| Apply shows "no longer matches the file" | The file changed since the editor opened, or the loaded rule differs from the file: `rules/RowEdits.replaceVariant` / `replaceOptionText` / `replaceArg` and `same` |
+| Save fails or writes the wrong cell | `editor/PendingEdits.save` -> `rules/RulesCsv.parse` / `write` / `verify` -> `rules/RuleFiles.write`; [rules.csv contracts](#rulescsv-contracts) |
+| Review note missing or wrong | `editor/PendingEdits.save` -> `rules/RowEdits.addReview` |
+| Shown paragraph not updated after Apply, or paragraphs overlap | `editor/LiveRules.relabel` (`LabelAPI.setText`, `autoSizeToWidth`, `TextPanelAPI.updateSize`) |
+| Option colour not shown | `editor/OptionEntry.applyColour` -> `InteractionDialogAPI.setOptionColor`; colour names in [options contract](#options) |
+| Overlay in the wrong place, clicks reach the dialog below | `editor/EditorPanel` constructor (`rightOfTop` of the text panel) and `Root.processInput` -> `editor/Ui.Canvas.keepMouse` |
+
+## Registration and lifecycle
+
+| Registry / hook | Owners |
+|---|---|
+| `mod_info.json` | `modPlugin` `dialogueeditor.DialogueEditorModPlugin`; jar `jars/DialogueEditor.jar`; dependencies PatchLib, LazyLib; `utility` because nothing is saved |
+| `DialogueEditorModPlugin.onGameLoad` | Clears `DialogueTracker` and adds `EditorHotkey` as a transient listener once per load |
+| PatchLib discovery | PatchLib scans the jar for `@Patch` classes: `tracking/RulePickPatch` (every `RuleAPI` class), `tracking/FireBestTextPatch`, `FireAllTextPatch`, `AddTextPatch`, `AddTextSmallPatch` (their vanilla rule commands); nothing is registered by hand |
+| `data/config/version/version_files.csv` | Version Checker entry for `DialogueEditor.version` |
+
+The tracker records while dialogs run, whether or not the editor is open: the last 200 picked rules and the last 80 shown paragraphs, each with its text panel. Ctrl+E reads the mods' rules files, builds the list and adds the overlay to the dialog; Ctrl+E again or Close removes it. Staged edits live in `PendingEdits` until Save, also across dialogs, and are lost when the game closes. Nothing is saved in the save game.
+
+### Build and checks
+
+`tools/ReleaseBuild.java` (`build`, `package`) and `tools/ReleaseBuildChecks.java` compile against `lib/` and never ship in the release jar; they, `lib/` and `.github/workflows/release.yml` are owned by [RELEASE.md](RELEASE.md). `tools/RulesCsvChecks.java` runs headless from the repository root against the classes `build` leaves in `out/release-build-*/classes`, with an optional path to a real rules file:
+
+```text
+java -cp "out/release-build-<n>/classes:lib/*" dialogueeditor.tools.RulesCsvChecks [path/to/rules.csv]
+```
+
+It checks the reader (BOM, comment rows, skipped empty lines, doubled quotes, multi line cells, curly quotes, CRLF, first row per id), the writer (only the edited cell changes, missing trailing columns, curly doubles straightened, CRLF kept, empty values, no change means same bytes), text variants (replace, remove first and last, stale text rejected), option labels (`id:text` and `order:id:text`, colon and newline rejected), script lines (tokens with escapes, `AddText` argument replaced, `SetOptionColor` added, changed and removed, highlight commands found) and the review note (new, merged, `#` script line skipped by the loader). With a path it round trips the file and verifies edits to rows spread over it; the vanilla `rules.csv` takes about a second per parse.
+
+## Source owners
+
+Use `rg --files jars/src/dialogueeditor` for the complete inventory.
+
+### `tracking`
+
+| File | Owner / connection |
+|---|---|
+| `tracking/DialogueTracker.java` | Static store: recent picked rules (oldest first), the last pick, and `Shown` paragraphs (text panel, rule id, rule, command or null, raw text, label). `raw` is updated after an edit so a reopened editor matches |
+| `tracking/RulePickPatch.java` | `@After` on `pickText` of every `RuleAPI`: records the rule and the variant it returned |
+| `tracking/FireBestTextPatch.java`, `FireAllTextPatch.java` | Redirect around `addParagraph` in the private `addText(ruleId, text)`: pairs the returned label with the last pick of that rule id |
+| `tracking/AddTextPatch.java`, `AddTextSmallPatch.java` | Redirect around `addParagraph` in `execute`: records the label with the command's first token, the raw argument |
+
+### `rules`
+
+| File | Owner / connection |
+|---|---|
+| `rules/RulesCsv.java` | Byte exact reader that mirrors the game's loader, `write` (replaces only the edited cells' bytes) and `verify` (re-reads the result and compares every row). No game types |
+| `rules/ScriptTokens.java` | Port of `Misc.tokenize` with token spans, `quote`, `plainOrQuoted`. No game types |
+| `rules/RowEdits.java` | Cell level edits: text variants, option labels, script line arguments, `SetOptionColor` lines, highlight detection, the review note. No game types |
+| `rules/RuleFiles.java` | The enabled mods' rules files (every mod folder times every path in the merged `rules` setting), `find` (rows by id, the copy whose text matches the loaded rule wins), `read` and `write` with `FileChannel` |
+
+### `editor`
+
+| File | Owner / connection |
+|---|---|
+| `editor/EditorHotkey.java` | Ctrl+E while an interaction dialog is open |
+| `editor/EditorPanel.java` | The overlay: builds the entry list from the tracker and the rules files, the text field, colour buttons, status line, Apply, Save, Refresh and Close |
+| `editor/Entry.java` | Base of one editable thing: kind, preview, raw text, read only reason, `apply`, and `stage`, which runs the change on the cell as loaded before it is queued |
+| `editor/TextEntry.java` | One variant of a rule's text cell; live edit sets the rule's text list and the label |
+| `editor/CommandTextEntry.java` | The argument of an `AddText` or `AddTextSmall` line, all variants; live edit sets the command token and the label |
+| `editor/OptionEntry.java` | An option's label from the options cell or a `SetOptionText` line, and its `SetOptionColor` line |
+| `editor/LiveRules.java` | Changes to the loaded rules: token replacement, label resize, finding a command token through `getCommandClass` / `getCommandParams` |
+| `editor/PendingEdits.java` | Staged cell changes; `save` groups them by file, re-reads each file, applies them in order, adds the review note, writes, and keeps a failed file's edits |
+| `editor/MultilineTextField.java` | Copy of Illustrated.Entities' text field with `$` and `%` allowed |
+| `editor/Ui.java` | Colours, painted panels that run `Runnable` buttons, fitted labels, heading, buttons |
+
+## Contracts
+
+### Shown text
+
+- `FireBest.applyRule` and `FireAll.applyRule` call `addText(rule.getId(), rule.pickText())` and then `rule.runScript`. `addText` replaces tokens and calls `dialog.getTextPanel().addParagraph(text)` once. FireBest adds the rule's options before `addText`; FireAll adds the options of all matches first.
+- The vanilla rule's `pickText` returns an element of the live `getText()` list, so identity finds the variant. `getText()` and `getOptions()` are the live `ArrayList`s; `getScriptCopy()` copies the list but not the expressions.
+- `AddText` and `AddTextSmall` split their replaced argument on `\nOR\n` and add one paragraph; the first token's `string` is the raw argument without quotes.
+- Text added by Java (hub missions, bar events, fleet encounters, descriptions) and by other commands is not tracked and cannot be edited.
+
+### Options
+
+- Option ids in the option panel are the rule's option id strings; `hasOption(id)` finds them. The panel has no getter for a label.
+- Rules are walked oldest first: a rule adds its options, then its script's `SetOptionText` and `SetOptionColor` lines change them, so the newest wins.
+- `SetOptionText` sets the label without token replacement; option cells get token replacement. A label in the options cell can't hold a colon.
+- `SetOptionColor` reads its colour with `Token.getColor`: `r,g,b,a`, `good`, `bad`, `highlight`, `h`, `story`, `gray`, `grey`, a faction id, a settings colour or a `$variable`. Default is `Misc.getButtonTextColor()`.
+- A colour without a `SetOptionColor` line is added to the row that sets the label. Adding or removing a line only shows in the running game through `setOptionColor`; the loaded rule keeps its old script until a restart.
+- Script expressions are an obfuscated class (`com.fs.starfarer.campaign.rules.A` on 0.98.5a-RC9) with public `getCommandClass()` (full class name) and `getCommandParams()` (live token list without the command name). They are called through `MethodHandles` by those names only.
+
+### rules.csv contracts
+
+- The loader reads UTF-8, drops every `\r`, strips a BOM, turns runs of curly double quotes into a structural `"` and runs of curly single quotes and bad bytes into `'`. `""` is a literal quote; a single `"` toggles quoting. Comma or newline outside quotes ends a cell or row; `#` first means a comment row; empty lines are skipped; the header is the first line.
+- Text cells: trailing whitespace stripped, then split on a line holding only `OR`. Option cells: trimmed, one option per line as `id:text` or `order:id:text`, `#` lines skipped. Script cells: trimmed, one expression per line, empty and `#` lines skipped.
+- A write replaces only the edited cells' bytes, always quoted, with `\r\n` when the file uses it, and straightens curly quotes in new text. It is refused unless the result reads back with the same header, rows, comment flags and cell counts, and only the edited values changed.
+- Every saved row gets `edited ingame - for review - changes: <list>` in its notes cell, merged into an existing note line. Without a notes column the line goes into the script cell behind `# `. A text edit on a row with `SetTextHighlights`, `Highlight`, `HighlightComms` or `SetTextHighlightColors` adds `check highlights`.
+- Files are read and written with `FileChannel`; `java.io.File` and `java.nio.file.Files` are blocked for mod code.
+
+### Shared constraints
+
+- The editor writes only files under enabled mods' folders. A row id that is not in one of them (vanilla, or added from code) is read only.
+- The live label is resized with `autoSizeToWidth` and the text panel told to lay out again; whether later paragraphs move with it is not checked in game yet.
+- The patches call down and pass the label through, so other mods' redirects on the same calls still run.

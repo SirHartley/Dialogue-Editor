@@ -1,0 +1,58 @@
+package dialogueeditor.editor;
+
+import com.fs.starfarer.api.campaign.InteractionDialogAPI;
+import com.fs.starfarer.api.util.Misc;
+import dialogueeditor.rules.RowEdits;
+import dialogueeditor.rules.RuleFiles;
+import dialogueeditor.rules.ScriptTokens;
+import dialogueeditor.tracking.DialogueTracker;
+
+// a paragraph from an AddText or AddTextSmall line in a rule's script; the whole argument, all variants
+final class CommandTextEntry extends Entry {
+
+    private final DialogueTracker.Shown shown;
+
+    CommandTextEntry(DialogueTracker.Shown shown, RuleFiles.Source source) {
+        super(shown.ruleId(), source);
+        this.shown = shown;
+    }
+
+    @Override
+    String kind() {
+        return shown.command();
+    }
+
+    @Override
+    String preview() {
+        return shown.label().getText();
+    }
+
+    @Override
+    String text() {
+        return shown.raw();
+    }
+
+    @Override
+    String readOnly() {
+        String reason = super.readOnly();
+        if (reason != null) return reason;
+        return RowEdits.find(source.cell("script"), shown.command(), shown.raw()) == null
+                ? "Read only: no " + shown.command() + " line in the row holds this text" : null;
+    }
+
+    @Override
+    String apply(String text, InteractionDialogAPI dialog) {
+        String value = trimEnd(text);
+        if (value.isEmpty()) throw error("The text can't be empty, remove the line in the file instead");
+        String command = shown.command();
+        String old = shown.raw();
+        stage(source, "script", cell -> RowEdits.replaceArg(cell, command, old, 0, old, ScriptTokens.quote(value)), command, true);
+
+        shown.raw(value);
+        Misc.Token token = LiveRules.token(shown.rule(), command, old, 0);
+        if (token != null) token.string = value;
+        String first = value.split("\n" + "OR" + "\n", -1)[0].trim();
+        LiveRules.relabel(shown.label(), shown.panel(), LiveRules.replaceTokens(ruleId, first, dialog));
+        return token == null ? "Saved on Save, but the running rule still has the old line" : null;
+    }
+}
