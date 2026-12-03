@@ -1,0 +1,302 @@
+package dialogueeditor.rules;
+
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+public final class RulesCsv {
+
+    private enum Kind {
+        CHAR, QUOTE, CR
+    }
+
+    private record Unit(Kind kind, String text, int start, int end) {
+
+    }
+
+    public record Cell(int start, int end, String value) {
+
+    }
+
+    public record Row(int start, boolean comment, List<Cell> cells) {
+
+        public String value(int column) {
+            return column >= 0 && column < cells.size() ? cells.get(column).value() : null;
+        }
+    }
+
+    private record Edit(int start, int end, byte[] bytes) {
+
+    }
+
+    private final byte[] bytes;
+    private final List<String> header;
+    private final List<Row> rows;
+    private final Map<String, Row> byId = new HashMap<>();
+    private final boolean crlf;
+
+    private RulesCsv(byte[] bytes, List<String> header, List<Row> rows, boolean crlf) {
+        this.bytes = bytes;
+        this.header = header;
+        this.rows = rows;
+        this.crlf = crlf;
+        int id = column("id");
+        for (Row row : rows) {
+            String key = row.value(id);
+            if (!row.comment() && key != null && !key.isEmpty()) byId.putIfAbsent(key, row);
+        }
+    }
+
+    public byte[] bytes() {
+        return bytes;
+    }
+
+    public List<String> header() {
+        return Collections.unmodifiableList(header);
+    }
+
+    public List<Row> rows() {
+        return Collections.unmodifiableList(rows);
+    }
+
+    public int column(String name) {
+        return header.indexOf(name);
+    }
+
+    public Row row(String id) {
+        return byId.get(id);
+    }
+
+    // mirrors the game's loader: utf-8, \r dropped, curly double quote runs act as quotes, curly single and bad bytes read as '
+    public static RulesCsv parse(byte[] bytes) {
+        List<Unit> units = decode(bytes);
+        int newline = -1;
+        for (int i = 0; i < units.size(); i++) {
+            Unit unit = units.get(i);
+            if (unit.kind() == Kind.CHAR && unit.text().equals("\n")) {
+                newline = i;
+                break;
+            }
+        }
+        boolean crlf = newline > 0 && units.get(newline - 1).kind() == Kind.CR;
+        List<String> header = new ArrayList<>();
+        List<Row> rows = new ArrayList<>();
+        if (newline < 0) return new RulesCsv(bytes, header, rows, crlf);
+
+        StringBuilder line = new StringBuilder();
+        for (int i = 0; i < newline; i++) {
+            Unit unit = units.get(i);
+            if (unit.kind() == Kind.QUOTE) line.append('"');
+            else if (unit.kind() == Kind.CHAR) line.append(text(unit));
+        }
+        for (String name : line.toString().split(",")) {
+            name = name.trim();
+            if (name.startsWith("\"")) name = name.substring(1);
+            if (name.endsWith("\"")) name = name.substring(0, name.length() - 1);
+            header.add(name.replace("\"\"", "\""));
+        }
+
+        int end = bytes.length;
+        units = new ArrayList<>(units.subList(newline + 1, units.size()));
+        units.add(new Unit(Kind.CHAR, "\n", end, end));
+        parseRows(units, rows);
+        return new RulesCsv(bytes, header, rows, crlf);
+    }
+
+    private static void parseRows(List<Unit> units, List<Row> rows) {
+        boolean rowStart = true;
+        boolean comment = false;
+        boolean emptyLine = false;
+        boolean quoted = false;
+        int cellStart = units.get(0).start();
+        int rowOffset = cellStart;
+        List<Cell> cells = new ArrayList<>();
+        StringBuilder value = new StringBuilder();
+
+        for (int i = 0; i < units.size(); i++) {
+            Unit unit = units.get(i);
+            if (unit.kind() == Kind.CR) continue;
+            if (rowStart) {
+                rowStart = false;
+                comment = unit.kind() == Kind.CHAR && unit.text().equals("#");
+                emptyLine = unit.kind() == Kind.CHAR && unit.text().equals("\n");
+                rowOffset = cellStart;
+                cells = new ArrayList<>();
+                value = new StringBuilder();
+            }
+            if (unit.kind() == Kind.QUOTE) {
+                int next = nextSolid(units, i + 1);
+                if (next >= 0 && units.get(next).kind() == Kind.QUOTE) {
+                    value.append('"');
+                    i = next;
+                } else {
+                    quoted = !quoted;
+                }
+            } else if (!quoted && (unit.text().equals(",") || unit.text().equals("\n"))) {
+                cells.add(new Cell(cellStart, trimCr(units, i, cellStart), value.toString()));
+                value = new StringBuilder();
+                cellStart = unit.end();
+                if (unit.text().equals("\n")) {
+                    if (!emptyLine) rows.add(new Row(rowOffset, comment, cells));
+                    rowStart = true;
+                }
+            } else {
+                value.append(text(unit));
+            }
+        }
+        if (quoted) throw new IllegalStateException("Mismatched quotes in rules file");
+    }
+
+    private static String text(Unit unit) {
+        return unit.text().equals("\u2018") ? "'" : unit.text();
+    }
+
+    private static int nextSolid(List<Unit> units, int from) {
+        for (int i = from; i < units.size(); i++) {
+            if (units.get(i).kind() != Kind.CR) return i;
+        }
+        return -1;
+    }
+
+    private static int trimCr(List<Unit> units, int separator, int cellStart) {
+        int end = units.get(separator).start();
+        for (int i = separator - 1; i >= 0 && units.get(i).kind() == Kind.CR && units.get(i).start() >= cellStart; i--) {
+            end = units.get(i).start();
+        }
+        return end;
+    }
+
+    private static List<Unit> decode(byte[] b) {
+        List<Unit> units = new ArrayList<>();
+        int i = b.length >= 3 && (b[0] & 0xff) == 0xef && (b[1] & 0xff) == 0xbb && (b[2] & 0xff) == 0xbf ? 3 : 0;
+        while (i < b.length) {
+            int length = sequenceLength(b, i);
+            int codePoint = length == 0 ? 0xfffd : codePoint(b, i, length);
+            if (length == 0) length = 1;
+            Unit unit = unit(codePoint, i, i + length);
+            Unit last = units.isEmpty() ? null : units.get(units.size() - 1);
+            if (last != null && last.end() == unit.start() && merges(last, unit)) {
+                units.set(units.size() - 1, new Unit(last.kind(), last.text(), last.start(), unit.end()));
+            } else {
+                units.add(unit);
+            }
+            i += length;
+        }
+        return units;
+    }
+
+    private static Unit unit(int codePoint, int start, int end) {
+        if (codePoint == '\r') return new Unit(Kind.CR, "", start, end);
+        if (codePoint == '"') return new Unit(Kind.QUOTE, "\"", start, end);
+        if (codePoint == 0x201c || codePoint == 0x201d) return new Unit(Kind.QUOTE, "“", start, end);
+        if (codePoint == 0x2018 || codePoint == 0x2019 || codePoint == 0xfffd) return new Unit(Kind.CHAR, "‘", start, end);
+        return new Unit(Kind.CHAR, new String(Character.toChars(codePoint)), start, end);
+    }
+
+    // a run of curly quotes collapses into one character before parsing
+    private static boolean merges(Unit last, Unit next) {
+        return last.text().equals(next.text()) && (last.text().equals("“") || last.text().equals("‘"));
+    }
+
+    private static int sequenceLength(byte[] b, int i) {
+        int lead = b[i] & 0xff;
+        if (lead < 0x80) return 1;
+        int length;
+        if (lead >= 0xc2 && lead <= 0xdf) length = 2;
+        else if (lead >= 0xe0 && lead <= 0xef) length = 3;
+        else if (lead >= 0xf0 && lead <= 0xf4) length = 4;
+        else return 0;
+        if (i + length > b.length) return 0;
+        for (int k = 1; k < length; k++) {
+            if ((b[i + k] & 0xc0) != 0x80) return 0;
+        }
+        return length;
+    }
+
+    private static int codePoint(byte[] b, int i, int length) {
+        int lead = b[i] & 0xff;
+        if (length == 1) return lead;
+        int value = lead & (0xff >> (length + 1));
+        for (int k = 1; k < length; k++) value = (value << 6) | (b[i + k] & 0x3f);
+        return value;
+    }
+
+    public static String normalize(String text) {
+        return text.replace("\r", "").replaceAll("[\\u201c\\u201d]+", "\"").replaceAll("[\\u2018\\u2019\\ufffd]+", "'");
+    }
+
+    // a curly double quote in a cell would end the cell for the game, so new text only gets straight quotes
+    public static String straighten(String text) {
+        return text.replace("\r", "").replace('\u201c', '"').replace('\u201d', '"').replace('\u2018', '\'').replace('\u2019', '\'');
+    }
+
+    public byte[] write(Map<Row, Map<Integer, String>> changes) {
+        List<Edit> edits = new ArrayList<>();
+        for (var change : changes.entrySet()) {
+            Row row = change.getKey();
+            for (var cell : change.getValue().entrySet()) {
+                int column = cell.getKey();
+                byte[] encoded = encode(straighten(cell.getValue()));
+                if (column < row.cells().size()) {
+                    Cell target = row.cells().get(column);
+                    edits.add(new Edit(target.start(), target.end(), encoded));
+                } else {
+                    int at = row.cells().get(row.cells().size() - 1).end();
+                    byte[] commas = ",".repeat(column - row.cells().size() + 1).getBytes(StandardCharsets.UTF_8);
+                    byte[] joined = new byte[commas.length + encoded.length];
+                    System.arraycopy(commas, 0, joined, 0, commas.length);
+                    System.arraycopy(encoded, 0, joined, commas.length, encoded.length);
+                    edits.add(new Edit(at, at, joined));
+                }
+            }
+        }
+        edits.sort((a, b) -> a.start() != b.start() ? Integer.compare(a.start(), b.start()) : Integer.compare(a.end(), b.end()));
+        ByteArrayOutputStream out = new ByteArrayOutputStream(bytes.length + 1024);
+        int at = 0;
+        for (Edit edit : edits) {
+            if (edit.start() < at) throw new IllegalStateException("Overlapping cell edits");
+            out.write(bytes, at, edit.start() - at);
+            out.write(edit.bytes(), 0, edit.bytes().length);
+            at = edit.end();
+        }
+        out.write(bytes, at, bytes.length - at);
+        byte[] result = out.toByteArray();
+        verify(result, changes);
+        return result;
+    }
+
+    private byte[] encode(String value) {
+        if (value.isEmpty()) return new byte[0];
+        String text = "\"" + value.replace("\"", "\"\"") + "\"";
+        if (crlf) text = text.replace("\n", "\r\n");
+        return text.getBytes(StandardCharsets.UTF_8);
+    }
+
+    // the new file must read back exactly as intended: same rows, same cells, only the edited values changed
+    private void verify(byte[] result, Map<Row, Map<Integer, String>> changes) {
+        RulesCsv after = parse(result);
+        if (!after.header.equals(header) || after.rows.size() != rows.size()) {
+            throw new IllegalStateException("Edited file does not read back with the same rows");
+        }
+        for (int i = 0; i < rows.size(); i++) {
+            Row before = rows.get(i);
+            Row now = after.rows.get(i);
+            Map<Integer, String> edited = changes.getOrDefault(before, Map.of());
+            int columns = Math.max(before.cells().size(), edited.keySet().stream().mapToInt(c -> c + 1).max().orElse(0));
+            if (before.comment() != now.comment() || now.cells().size() != columns) {
+                throw new IllegalStateException("Edited file changes the layout of row " + (i + 1));
+            }
+            for (int c = 0; c < columns; c++) {
+                String expected = edited.containsKey(c) ? straighten(edited.get(c)) : before.value(c);
+                if (expected == null) expected = "";
+                if (!normalize(expected).equals(normalize(now.value(c)))) {
+                    throw new IllegalStateException("Edited file reads back a different value in row " + (i + 1));
+                }
+            }
+        }
+    }
+}
