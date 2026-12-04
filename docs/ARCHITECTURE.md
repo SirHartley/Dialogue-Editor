@@ -25,6 +25,7 @@ Technical routing for the current implementation, checked against game `0.98.5a-
 | Shown paragraph not updated after Apply, or paragraphs overlap | `editor/LiveRules.relabel` (`LabelAPI.setText`, `autoSizeToWidth`, `TextPanelAPI.updateSize`) |
 | Option colour not shown | `editor/OptionEntry.applyColour` -> `InteractionDialogAPI.setOptionColor`; colour names in [options contract](#options) |
 | Overlay in the wrong place, clicks reach the dialog below | `editor/EditorPanel` constructor (`rightOfTop` of the text panel) and `Root.processInput` -> `editor/Ui.Canvas.keepMouse` |
+| Fleet display or a picture draws over the editor | `editor/EditorPanel.keepOnTop`, see [shared constraints](#shared-constraints) |
 
 ## Registration and lifecycle
 
@@ -130,4 +131,5 @@ Use `rg --files jars/src/dialogueeditor` for the complete inventory.
 - The editor writes only files under enabled mods' folders. A row id that is not in one of them (vanilla, or added from code) is read only.
 - The live label is resized with `autoSizeToWidth` and the text panel told to lay out again; whether later paragraphs move with it is not checked in game yet.
 - The patches call down and pass the label through, so other mods' redirects on the same calls still run.
+- The dialog impl is also its visual panel: `showFleetInfo`, `showPlanetInfo`, `showImagePortion` and the like add their panel as a child of the dialog, after the editor, and no callback tells the editor. `EditorPanel.keepOnTop` runs each frame in `Root.advance`, checks `getChildrenCopy2` and re-adds the editor when it is not the last child. `bringComponentToTop` is not used because it also raises the dialog within its own parent.
 - After a click the editor is marked stale and reloads in `Root.advance`, which runs after the panel's children advanced, so the body is swapped outside the click.

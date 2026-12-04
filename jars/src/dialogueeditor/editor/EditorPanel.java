@@ -94,6 +94,15 @@ public final class EditorPanel {
         rebuild();
     }
 
+    // the dialog adds fleet info and pictures as its own children, after the editor, and tells no one; the panels iterate a copy of their children
+    private void keepOnTop() {
+        UIPanelAPI host = (UIPanelAPI) dialog;
+        List<UIComponentAPI> children = host.getChildrenCopy2();
+        if (children.isEmpty() || children.get(children.size() - 1) == root) return;
+        host.removeComponent(root);
+        host.addComponent(root).rightOfTop((UIComponentAPI) dialog.getTextPanel(), 10f);
+    }
+
     private void close() {
         ((UIPanelAPI) dialog).removeComponent(root);
         open = null;
@@ -116,6 +125,7 @@ public final class EditorPanel {
         // runs after the children advanced, so the body can be swapped here
         @Override
         public void advance(float amount) {
+            keepOnTop();
             if (stale) reload();
         }
     }
