@@ -15,7 +15,7 @@ public final class LiveChecks {
 
     private static final Logger log = Global.getLogger(LiveChecks.class);
     private static final String[] OPTIONS = {"Go to A", "Go to B", "Reinit", "Leave"};
-    private static final String[] BUTTONS = {"Apply", "Save", "Back", "Refresh", "Close"};
+    private static final String[] BUTTONS = {"Back", "Apply", "Save", "Close"};
 
     private LiveChecks() {
     }
@@ -66,6 +66,8 @@ public final class LiveChecks {
                 if (panel == null) {
                     state.append(" | editor closed");
                 } else {
+                    state.append(" | editor at ").append(De.where(De.root().getPosition())).append(" size ")
+                            .append(De.root().getPosition().getWidth()).append("x").append(De.root().getPosition().getHeight());
                     state.append(" | editor open, status '").append(De.status()).append("', rows ").append(De.rows());
                     for (String name : BUTTONS) {
                         ButtonAPI b = De.button(name.substring(0, 3));

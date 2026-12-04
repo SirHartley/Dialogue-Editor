@@ -12,7 +12,7 @@ import java.util.List;
 // the button row at the panel width this screen gives and at the 360 px minimum
 public final class WidthChecks {
 
-    private static final String[] BUTTONS = {"Apply", "Save", "Back", "Refresh", "Close"};
+    private static final String[] BUTTONS = {"Back", "Apply", "Save", "Close"};
 
     private WidthChecks() {
     }
@@ -21,7 +21,7 @@ public final class WidthChecks {
         PositionAPI root = De.root().getPosition();
         c.note(where + ": screen " + Global.getSettings().getScreenWidth() + "x" + Global.getSettings().getScreenHeight()
                 + ", panel " + root.getWidth() + "x" + root.getHeight() + " at " + root.getX() + "," + root.getY());
-        float lastRight = -1f;
+        List<PositionAPI> placed = new ArrayList<>();
         for (String name : BUTTONS) {
             ButtonAPI button = De.button(name.substring(0, 3));
             c.expect(button != null, where + ": " + name + " button is there");
@@ -29,9 +29,14 @@ public final class WidthChecks {
             PositionAPI p = button.getPosition();
             c.note(where + ": " + name + " shows '" + button.getText() + "' at x " + p.getX() + " w " + p.getWidth() + " (window " + De.where(p) + ")");
             c.expect(p.getX() >= root.getX() - 0.5f && p.getX() + p.getWidth() <= root.getX() + root.getWidth() + 0.5f, where + ": " + name + " is inside the panel");
-            c.expect(p.getX() >= lastRight, where + ": " + name + " does not overlap the button left of it");
+            boolean overlaps = false;
+            for (PositionAPI o : placed) {
+                overlaps |= p.getX() < o.getX() + o.getWidth() && o.getX() < p.getX() + p.getWidth() && p.getY() < o.getY() + o.getHeight() && o.getY() < p.getY() + p.getHeight();
+            }
+            c.expect(!overlaps, where + ": " + name + " does not overlap another button");
+            c.expect(p.getY() >= root.getY() - 0.5f && p.getY() + p.getHeight() <= root.getY() + root.getHeight() + 0.5f, where + ": " + name + " is inside the panel height");
             c.expect(!String.valueOf(button.getText()).endsWith("..."), where + ": " + name + " label is not cut off");
-            lastRight = p.getX() + p.getWidth();
+            placed.add(p);
         }
     }
 
@@ -56,6 +61,9 @@ public final class WidthChecks {
         });
         steps.add(c -> {
             row(c, "screen width");
+            String all = Ui.text(De.root());
+            c.note("panel text: " + all.replace('\n', '|'));
+            c.expect(all.contains("Step 2 after \"Go to A\""), "step strip names the step and the click");
             c.shot("buttons-screen");
         });
         steps.add(c -> {

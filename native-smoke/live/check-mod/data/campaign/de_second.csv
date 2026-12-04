@@ -1,0 +1,2 @@
+id,trigger,conditions,script,text,options,notes
+de_second,DialogOptionSelected,$option == de_second,,Fixture second path text.,1:de_leave:Leave,

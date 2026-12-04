@@ -112,6 +112,15 @@ public final class De {
         return out;
     }
 
+    // the entry strip's second line: mod, file and line, or why it can't be edited
+    static String state(int index) {
+        return (String) call(entries().get(index), "state", MethodType.methodType(String.class));
+    }
+
+    static String ruleId(int index) {
+        return (String) get(entries().get(index), "ruleId", String.class);
+    }
+
     static int find(String part) {
         List<String> rows = rows();
         for (int i = 0; i < rows.size(); i++) {

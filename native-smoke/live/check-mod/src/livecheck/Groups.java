@@ -28,6 +28,9 @@ public final class Groups {
                 case "perf":
                     all.addAll(PerfChecks.steps());
                     break;
+                case "index":
+                    all.addAll(IndexChecks.steps());
+                    break;
                 case "fleets":
                     all.addAll(FleetsChecks.steps());
                     break;
