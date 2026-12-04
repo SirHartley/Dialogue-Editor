@@ -43,6 +43,7 @@ public final class WidthChecks {
     public static List<Step> steps() {
         List<Step> steps = new ArrayList<>();
         steps.add(c -> {
+            De.quiet();
             c.keepDialog(true);
             c.expect(De.openFixture(), "fixture dialog opens");
             c.frames(10);
@@ -56,6 +57,21 @@ public final class WidthChecks {
             // a text entry, so the colour presets (one is "Bad") are not on screen
             int text = De.find("Fixture text A");
             c.expect(text >= 0, "step A text is listed");
+            if (text >= 0) De.select(text);
+            c.frames(3);
+        });
+        steps.add(c -> {
+            int option = De.find("Go to B");
+            if (option >= 0) De.select(option);
+            c.frames(3);
+        });
+        steps.add(c -> {
+            c.note("600 px option buttons overlapping: " + De.overlaps());
+            c.expect(De.overlaps().isEmpty(), "600 px with an option selected: no buttons overlap");
+            c.shot("option-600");
+        });
+        steps.add(c -> {
+            int text = De.find("Fixture text A");
             if (text >= 0) De.select(text);
             c.frames(3);
         });
@@ -92,6 +108,8 @@ public final class WidthChecks {
                 c.expect(b != null, "360 px: colour preset " + preset + " shows its full label");
                 if (b != null) c.note("360 px: preset " + preset + " at " + De.where(b.getPosition()) + " w " + b.getPosition().getWidth());
             }
+            c.note("360 px option buttons overlapping: " + De.overlaps());
+            c.expect(De.overlaps().isEmpty(), "360 px with an option selected: no buttons overlap");
             c.shot("presets-360");
         });
         steps.add(c -> {

@@ -173,6 +173,112 @@ public final class De {
         }
     }
 
+    // what a click on the editor's button does: its data is the Runnable the panel runs
+    static String press(String text) {
+        ButtonAPI b = button(text);
+        if (b == null) return "no button " + text;
+        if (!b.isEnabled()) return "button " + text + " is grey";
+        if (!(b.getCustomData() instanceof Runnable action)) return "button " + text + " has no action";
+        action.run();
+        return null;
+    }
+
+    private static Class<?> editorClass(String name) {
+        try {
+            return MethodHandles.privateLookupIn(EditorPanel.class, MethodHandles.lookup()).findClass("dialogueeditor.editor." + name);
+        } catch (Throwable t) {
+            throw new IllegalStateException("can't find " + name, t);
+        }
+    }
+
+    // ModLocks is package private; null stands for the game's own files
+    static Object locks(String method, MethodType type, Object... args) {
+        Class<?> locks = editorClass("ModLocks");
+        try {
+            return MethodHandles.privateLookupIn(locks, MethodHandles.lookup()).findStatic(locks, method, type).invokeWithArguments(args);
+        } catch (RuntimeException e) {
+            throw e;
+        } catch (Throwable t) {
+            throw new IllegalStateException("can't call ModLocks." + method, t);
+        }
+    }
+
+    static boolean locked(String modId) {
+        return (Boolean) locks("locked", MethodType.methodType(boolean.class, String.class), modId);
+    }
+
+    static void lock(String modId, boolean on) {
+        if (locked(modId) != on) locks("toggle", MethodType.methodType(void.class, String.class), modId);
+    }
+
+    static void target(String modId) {
+        locks("target", MethodType.methodType(void.class, String.class), modId);
+    }
+
+    static boolean warned() {
+        return (Boolean) locks("warned", MethodType.methodType(boolean.class));
+    }
+
+    // a fresh install for the locks file: no locks, no target, warning not shown
+    static void resetLocks() {
+        try {
+            if (Global.getSettings().fileExistsInCommon("dialogueeditor_locks.json")) Global.getSettings().deleteTextFileFromCommon("dialogueeditor_locks.json");
+            Class<?> locks = editorClass("ModLocks");
+            MethodHandles.Lookup lookup = MethodHandles.privateLookupIn(locks, MethodHandles.lookup());
+            lookup.findStaticSetter(locks, "locked", java.util.Set.class).invoke((Object) null);
+            lookup.findStaticSetter(locks, "target", String.class).invoke((Object) null);
+            lookup.findStaticSetter(locks, "warned", boolean.class).invoke(false);
+        } catch (Throwable t) {
+            throw new IllegalStateException("can't reset the locks", t);
+        }
+    }
+
+    // default locks with the warning marked shown, so the popup stays out of groups that don't test it
+    static void quiet() {
+        resetLocks();
+        locks("setWarned", MethodType.methodType(void.class));
+    }
+
+    // after a lock or target change, the way the Mods tab refreshes
+    static void refresh() {
+        call(panel(), "refresh", MethodType.methodType(void.class));
+        call(panel(), "rebuild", MethodType.methodType(void.class));
+    }
+
+    // any text under the dialog, popups included when the game adds them there
+    static String dialogText() {
+        return Ui.text(dialog());
+    }
+
+    static List<ButtonAPI> buttons(Object node) {
+        List<ButtonAPI> out = new ArrayList<>();
+        if (node instanceof ButtonAPI b) out.add(b);
+        try {
+            List<?> children = (List<?>) MethodHandles.privateLookupIn(node.getClass(), MethodHandles.lookup())
+                    .findVirtual(node.getClass(), "getChildrenCopy", MethodType.methodType(List.class)).invoke(node);
+            for (Object child : children) out.addAll(buttons(child));
+        } catch (Throwable ignored) {
+        }
+        return out;
+    }
+
+    // pairs of visible buttons in the editor whose boxes overlap, as "a / b"
+    static List<String> overlaps() {
+        List<ButtonAPI> all = buttons(root());
+        List<String> out = new ArrayList<>();
+        for (int i = 0; i < all.size(); i++) {
+            for (int j = i + 1; j < all.size(); j++) {
+                PositionAPI a = all.get(i).getPosition(), b = all.get(j).getPosition();
+                if (a.getWidth() <= 0 || b.getWidth() <= 0) continue;
+                if (a.getX() < b.getX() + b.getWidth() - 0.5f && b.getX() < a.getX() + a.getWidth() - 0.5f
+                        && a.getY() < b.getY() + b.getHeight() - 0.5f && b.getY() < a.getY() + a.getHeight() - 0.5f) {
+                    out.add(all.get(i).getText() + " / " + all.get(j).getText());
+                }
+            }
+        }
+        return out;
+    }
+
     static ButtonAPI button(String startsWith) {
         return Ui.button(root(), startsWith);
     }

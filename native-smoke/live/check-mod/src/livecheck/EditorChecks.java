@@ -21,6 +21,7 @@ public final class EditorChecks {
     public static List<Step> steps() {
         List<Step> steps = new ArrayList<>();
         steps.add(c -> {
+            De.quiet();
             boolean hotkey = false;
             for (Object l : Global.getSector().getListenerManager().getListeners(CampaignInputListener.class)) hotkey |= l instanceof EditorHotkey;
             c.expect(hotkey, "ctrl+e listener is registered after load");

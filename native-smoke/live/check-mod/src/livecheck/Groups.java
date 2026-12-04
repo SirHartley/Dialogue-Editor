@@ -31,6 +31,12 @@ public final class Groups {
                 case "index":
                     all.addAll(IndexChecks.steps());
                     break;
+                case "warning":
+                    all.addAll(WarningChecks.steps());
+                    break;
+                case "locks":
+                    all.addAll(LocksChecks.steps());
+                    break;
                 case "fleets":
                     all.addAll(FleetsChecks.steps());
                     break;

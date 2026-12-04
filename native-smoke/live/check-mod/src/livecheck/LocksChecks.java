@@ -1,0 +1,206 @@
+package livecheck;
+
+import com.fs.starfarer.api.Global;
+import com.fs.starfarer.api.ui.ButtonAPI;
+import dialogueeditor.editor.EditorPanel;
+import dialogueeditor.editor.PendingEdits;
+import dialogueeditor.rules.RulesCsv;
+
+import java.util.ArrayList;
+import java.util.List;
+
+// the Mods tab, locked rows and Copy to my mod; the game itself stays locked so nothing in the install is written
+public final class LocksChecks {
+
+    private static final String CHECKS = "live_checks";
+    private static final String GUARD = "smoke_fleet_guard";
+
+    private static String copiedId;
+
+    private LocksChecks() {
+    }
+
+    private static int text(String part) {
+        List<String> rows = De.rows();
+        for (int i = 0; i < rows.size(); i++) {
+            if (rows.get(i).startsWith("Text") && rows.get(i).contains(part)) return i;
+        }
+        return -1;
+    }
+
+    private static int vanillaText() {
+        List<String> rows = De.rows();
+        for (int i = 0; i < rows.size(); i++) {
+            if (rows.get(i).startsWith("Text") && De.state(i).startsWith("Vanilla")) return i;
+        }
+        return -1;
+    }
+
+    public static List<Step> steps() {
+        List<Step> steps = new ArrayList<>();
+        steps.add(c -> {
+            De.resetLocks();
+            // marked shown so the popup stays out of this group
+            De.locks("setWarned", java.lang.invoke.MethodType.methodType(void.class));
+            De.lock(null, true);
+            c.expect(De.locked(null), "the game's own files are locked for this group");
+            c.keepDialog(true);
+            c.expect(De.openFixture(), "fixture dialog opens");
+            c.frames(10);
+        });
+        steps.add(c -> {
+            De.click("Go to A", "de_a");
+            EditorPanel.toggle(De.dialog());
+            c.frames(5);
+        });
+        steps.add(c -> {
+            c.eq(De.press("Tools"), null, "Tools opens");
+            c.frames(3);
+        });
+        steps.add(c -> {
+            String all = De.dialogText();
+            c.note("tools view: " + all.replace('\n', '|'));
+            c.expect(all.contains("Mods") && all.contains("Edits allowed"), "Tools shows the Mods tab");
+            int checks = all.indexOf("ZZ Live Checks");
+            int vanilla = all.indexOf("Vanilla", Math.max(0, checks));
+            c.expect(checks >= 0 && vanilla > checks, "Mods tab lists the check mod, then Vanilla");
+            c.expect(De.button("Go here") != null, "a working mod has Go here");
+            ButtonAPI box = De.button("ZZ Live Checks");
+            c.expect(box != null && box.isChecked(), "check mod is ticked, edits allowed");
+            c.shot("locks-tools");
+        });
+        steps.add(c -> {
+            c.eq(De.press("ZZ Live Checks"), null, "unticking the check mod works");
+            c.frames(3);
+        });
+        steps.add(c -> {
+            c.expect(De.locked(CHECKS), "check mod is locked");
+            c.note("status after lock: " + De.status());
+            c.expect(De.button("Go here") == null, "a locked mod loses Go here");
+            c.eq(De.press("Edit"), null, "Edit switches back");
+            c.frames(3);
+        });
+        steps.add(c -> {
+            int row = text("Fixture text A");
+            c.expect(row >= 0, "step A text is listed");
+            if (row < 0) return;
+            String reason = De.rows().get(row);
+            c.note("locked row: " + reason + " / " + De.state(row));
+            c.expect(reason.contains("is locked in the Mods tab"), "a locked mod's row is read only with the reason");
+            De.select(row);
+            c.frames(3);
+        });
+        steps.add(c -> {
+            c.expect(De.button("Copy to my mod") != null, "a locked row shows Copy to my mod");
+            c.expect(De.button("App") == null, "a locked row has no Apply");
+            c.shot("locks-copy-button");
+            c.eq(De.press("Copy to my mod"), null, "Copy to my mod without a target can be pressed");
+            c.frames(3);
+        });
+        steps.add(c -> {
+            c.note("no target: " + De.status());
+            c.expect(De.status().contains("Go here"), "without a target Copy opens Tools with a hint");
+            c.expect(De.dialogText().contains("Edits allowed"), "Tools view is open");
+            c.shot("locks-no-target");
+            De.target(GUARD);
+            De.press("Edit");
+            De.refresh();
+            c.frames(3);
+        });
+        steps.add(c -> {
+            int row = text("Fixture text A");
+            if (row >= 0) De.select(row);
+            c.frames(3);
+        });
+        steps.add(c -> {
+            ButtonAPI copy = De.button("Copy to my mod");
+            String all = De.dialogText();
+            c.expect(copy != null && !copy.isEnabled(), "copy to a mod that loads later is grey");
+            c.expect(all.contains("loads before") && all.contains("a copy would not load"), "the strip says why the copy would not load");
+            c.shot("locks-copy-blocked");
+        });
+        steps.add(c -> {
+            EditorPanel.toggle(De.dialog());
+            De.dialog().dismiss();
+            c.frames(5);
+        });
+        steps.add(c -> {
+            c.expect(Global.getSector().getCampaignUI().showInteractionDialog(WarningChecks.market().getPrimaryEntity()), "market dialog opens");
+            c.frames(20);
+        });
+        steps.add(c -> {
+            EditorPanel.toggle(De.dialog());
+            c.frames(5);
+        });
+        steps.add(c -> {
+            int row = vanillaText();
+            c.expect(row >= 0, "vanilla text row is listed");
+            if (row < 0) return;
+            copiedId = De.ruleId(row);
+            c.note("locked vanilla row " + copiedId + ": " + De.rows().get(row));
+            De.select(row);
+            c.frames(3);
+        });
+        steps.add(c -> {
+            // the fleet guard mod has no data/campaign folder
+            c.eq(De.press("Copy to my mod"), null, "copy of a game row to the fleet guard mod can be staged");
+            c.note("copy to guard: " + De.status());
+            De.save();
+            c.note("save into a mod without the folder: " + De.status());
+            c.expect(De.status().startsWith("Not saved"), "save refuses a copy into a mod without a rules folder");
+            PendingEdits.clear();
+            De.lock(CHECKS, false);
+            De.target(CHECKS);
+            De.refresh();
+            c.frames(3);
+        });
+        steps.add(c -> {
+            int row = vanillaText();
+            if (row >= 0) De.select(row);
+            c.frames(3);
+        });
+        steps.add(c -> {
+            c.eq(De.press("Copy to my mod"), null, "copy of a game row to the check mod can be staged");
+            c.note("copy to check mod: " + De.status());
+            c.shot("locks-copy-staged");
+        });
+        steps.add(c -> {
+            De.save();
+            c.note("save copy: " + De.status());
+            c.expect(De.status().startsWith("Saved"), "save appends the copy");
+            c.eq(PendingEdits.size(), 0, "nothing staged after the copy is saved");
+            try {
+                RulesCsv csv = De.fixtureCsv();
+                String notes = De.cell(csv, copiedId, "notes");
+                c.note("copied row notes: " + notes);
+                c.expect(csv.row(copiedId) != null, "check mod's rules file holds the copied row");
+                c.expect(notes != null && notes.contains("override of Vanilla row, copied "), "copied row notes say where it came from");
+            } catch (Exception e) {
+                c.expect(false, "check mod rules file reads back: " + e);
+            }
+            c.shot("locks-copy-saved");
+            c.frames(3);
+        });
+        steps.add(c -> {
+            int row = vanillaText();
+            String state = row >= 0 ? De.state(row) : "no row";
+            c.note("after the copy: " + state);
+            c.expect(state.contains("loads after a restart"), "entry says the copy loads after a restart");
+            if (row >= 0) De.select(row);
+            c.eq(De.press("Copy to my mod"), null, "a second copy of the same row can be staged");
+            De.save();
+            c.note("second copy: " + De.status());
+            c.expect(De.status().contains("already in the file"), "save refuses a row id the target already has");
+            PendingEdits.clear();
+            c.frames(3);
+        });
+        steps.add(c -> {
+            EditorPanel.toggle(De.dialog());
+            De.dialog().dismiss();
+            De.resetLocks();
+            c.keepDialog(false);
+            c.frames(5);
+        });
+        return steps;
+    }
+}

@@ -31,6 +31,7 @@ public final class IndexChecks {
     public static List<Step> steps() {
         List<Step> steps = new ArrayList<>();
         steps.add(c -> {
+            De.quiet();
             MarketAPI market = null;
             for (MarketAPI m : Global.getSector().getEconomy().getMarketsCopy()) {
                 if (!m.isHidden() && m.getSize() >= 4 && m.getPrimaryEntity() != null) {
@@ -59,15 +60,15 @@ public final class IndexChecks {
             if (vanilla < 0) return;
             String state = De.state(vanilla);
             c.expect(state.contains(SEP + "rules.csv" + SEP + "line "), "vanilla row names its file and line (" + state + ")");
-            c.expect(state.endsWith("read only") || state.contains(SEP + "read only"), "vanilla row says read only");
+            c.expect(!state.contains("read only"), "vanilla row is editable by default (" + state + ")");
             c.expect(!state.startsWith("Not found"), "the game's rules.csv is found at the relative path");
-            c.eq(rows.get(vanilla).substring(rows.get(vanilla).lastIndexOf(" | ") + 3), "Vanilla rows are read only", "vanilla row is read only");
+            c.expect(rows.get(vanilla).endsWith(" | null"), "vanilla row has no read only reason");
             De.select(vanilla);
             c.frames(3);
         });
         steps.add(c -> {
             ButtonAPI apply = De.button("App");
-            c.expect(apply != null && !apply.isEnabled(), "Apply is grey on a vanilla row");
+            c.expect(apply != null && apply.isEnabled(), "Apply is live on a vanilla row");
             c.shot("index-vanilla");
         });
         steps.add(c -> {

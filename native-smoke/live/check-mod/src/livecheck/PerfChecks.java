@@ -28,6 +28,7 @@ public final class PerfChecks {
     public static List<Step> steps() {
         List<Step> steps = new ArrayList<>();
         steps.add(c -> {
+            De.quiet();
             c.keepDialog(true);
             c.expect(De.openFixture(), "fixture dialog opens");
             c.frames(10);

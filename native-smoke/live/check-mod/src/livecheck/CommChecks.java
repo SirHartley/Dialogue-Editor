@@ -25,6 +25,7 @@ public final class CommChecks {
     public static List<Step> steps() {
         List<Step> steps = new ArrayList<>();
         steps.add(c -> {
+            De.quiet();
             CampaignFleetAPI player = Global.getSector().getPlayerFleet();
             fleet = Global.getFactory().createEmptyFleet(Factions.INDEPENDENT, "Fixture fleet", true);
             fleet.getFleetData().addFleetMember(Global.getFactory().createFleetMember(FleetMemberType.SHIP, "lasher_CS"));
