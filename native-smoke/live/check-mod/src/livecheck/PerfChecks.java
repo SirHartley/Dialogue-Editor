@@ -1,0 +1,53 @@
+package livecheck;
+
+import com.fs.starfarer.api.Global;
+import com.fs.starfarer.api.campaign.rules.MemoryAPI;
+
+import java.util.ArrayList;
+import java.util.List;
+
+// time per option click, which snapshots every memory of the conversation including global, before and after a late save's worth of global keys
+public final class PerfChecks {
+
+    private static final int CLICKS = 40;
+    private static final int PAD = 20000;
+
+    private PerfChecks() {
+    }
+
+    // de_a then de_reinit, which lands on the opening again
+    private static double clickMs() {
+        long start = System.nanoTime();
+        for (int i = 0; i < CLICKS / 2; i++) {
+            De.click("Go to A", "de_a");
+            De.click("Reinit", "de_reinit");
+        }
+        return (System.nanoTime() - start) / 1e6 / CLICKS;
+    }
+
+    public static List<Step> steps() {
+        List<Step> steps = new ArrayList<>();
+        steps.add(c -> {
+            c.keepDialog(true);
+            c.expect(De.openFixture(), "fixture dialog opens");
+            c.frames(10);
+        });
+        steps.add(c -> {
+            MemoryAPI global = Global.getSector().getMemoryWithoutUpdate();
+            int keys = global.getKeys().size();
+            clickMs();
+            double base = clickMs();
+            c.note("per click with " + keys + " global keys: " + String.format("%.2f", base) + " ms");
+            for (int i = 0; i < PAD; i++) global.set("$de_pad_" + i, "value " + i, 30f);
+            clickMs();
+            double padded = clickMs();
+            c.note("per click with " + global.getKeys().size() + " global keys: " + String.format("%.2f", padded) + " ms");
+            c.expect(padded < 16.7, "a click with " + PAD + " extra global keys stays under one frame (" + String.format("%.2f", padded) + " ms)");
+            for (int i = 0; i < PAD; i++) global.unset("$de_pad_" + i);
+            De.dialog().dismiss();
+            c.keepDialog(false);
+            c.frames(5);
+        });
+        return steps;
+    }
+}
