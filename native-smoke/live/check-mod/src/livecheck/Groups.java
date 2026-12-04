@@ -37,6 +37,9 @@ public final class Groups {
                 case "locks":
                     all.addAll(LocksChecks.steps());
                     break;
+                case "tokens":
+                    all.addAll(TokenChecks.steps());
+                    break;
                 case "vanillasave":
                     all.addAll(VanillaSaveChecks.steps());
                     break;

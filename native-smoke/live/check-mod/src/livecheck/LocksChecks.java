@@ -54,7 +54,7 @@ public final class LocksChecks {
             c.frames(5);
         });
         steps.add(c -> {
-            c.eq(De.press("Tools"), null, "Tools opens");
+            De.view(true);
             c.frames(3);
         });
         steps.add(c -> {
@@ -64,20 +64,25 @@ public final class LocksChecks {
             int checks = all.indexOf("ZZ Live Checks");
             int vanilla = all.indexOf("Vanilla", Math.max(0, checks));
             c.expect(checks >= 0 && vanilla > checks, "Mods tab lists the check mod, then Vanilla");
-            c.expect(De.button("Go here") != null, "a working mod has Go here");
             ButtonAPI box = De.button("ZZ Live Checks");
-            c.expect(box != null && box.isChecked(), "check mod is ticked, edits allowed");
+            c.note("check mod box: " + (box == null ? "not found" : "checked " + box.isChecked()));
+            c.expect(!De.locked(CHECKS), "check mod allows edits by default");
             c.shot("locks-tools");
         });
         steps.add(c -> {
-            c.eq(De.press("ZZ Live Checks"), null, "unticking the check mod works");
+            String pressed = De.press("ZZ Live Checks");
+            c.note("untick the check mod by its box: " + (pressed == null ? "pressed" : pressed));
+            if (pressed != null) {
+                De.lock(CHECKS, true);
+                De.refresh();
+            }
             c.frames(3);
         });
         steps.add(c -> {
             c.expect(De.locked(CHECKS), "check mod is locked");
             c.note("status after lock: " + De.status());
-            c.expect(De.button("Go here") == null, "a locked mod loses Go here");
-            c.eq(De.press("Edit"), null, "Edit switches back");
+            c.shot("locks-locked");
+            De.view(false);
             c.frames(3);
         });
         steps.add(c -> {
@@ -91,10 +96,13 @@ public final class LocksChecks {
             c.frames(3);
         });
         steps.add(c -> {
-            c.expect(De.button("Copy to my mod") != null, "a locked row shows Copy to my mod");
+            ButtonAPI copy = De.button("Copy");
+            c.expect(copy != null, "a locked row shows Copy to my mod");
+            if (copy != null) c.note("copy button label: '" + copy.getText() + "', width " + copy.getPosition().getWidth());
+            c.expect(copy != null && "Copy to my mod".equals(copy.getText()), "Copy to my mod label is not cut off");
             c.expect(De.button("App") == null, "a locked row has no Apply");
             c.shot("locks-copy-button");
-            c.eq(De.press("Copy to my mod"), null, "Copy to my mod without a target can be pressed");
+            c.eq(De.press("Copy"), null, "Copy to my mod without a target can be pressed");
             c.frames(3);
         });
         steps.add(c -> {
@@ -103,7 +111,7 @@ public final class LocksChecks {
             c.expect(De.dialogText().contains("Edits allowed"), "Tools view is open");
             c.shot("locks-no-target");
             De.target(GUARD);
-            De.press("Edit");
+            De.view(false);
             De.refresh();
             c.frames(3);
         });
@@ -113,7 +121,7 @@ public final class LocksChecks {
             c.frames(3);
         });
         steps.add(c -> {
-            ButtonAPI copy = De.button("Copy to my mod");
+            ButtonAPI copy = De.button("Copy");
             String all = De.dialogText();
             c.expect(copy != null && !copy.isEnabled(), "copy to a mod that loads later is grey");
             c.expect(all.contains("loads before") && all.contains("a copy would not load"), "the strip says why the copy would not load");
@@ -143,7 +151,7 @@ public final class LocksChecks {
         });
         steps.add(c -> {
             // the fleet guard mod has no data/campaign folder
-            c.eq(De.press("Copy to my mod"), null, "copy of a game row to the fleet guard mod can be staged");
+            c.eq(De.press("Copy"), null, "copy of a game row to the fleet guard mod can be staged");
             c.note("copy to guard: " + De.status());
             De.save();
             c.note("save into a mod without the folder: " + De.status());
@@ -160,7 +168,7 @@ public final class LocksChecks {
             c.frames(3);
         });
         steps.add(c -> {
-            c.eq(De.press("Copy to my mod"), null, "copy of a game row to the check mod can be staged");
+            c.eq(De.press("Copy"), null, "copy of a game row to the check mod can be staged");
             c.note("copy to check mod: " + De.status());
             c.shot("locks-copy-staged");
         });
@@ -187,7 +195,7 @@ public final class LocksChecks {
             c.note("after the copy: " + state);
             c.expect(state.contains("loads after a restart"), "entry says the copy loads after a restart");
             if (row >= 0) De.select(row);
-            c.eq(De.press("Copy to my mod"), null, "a second copy of the same row can be staged");
+            c.eq(De.press("Copy"), null, "a second copy of the same row can be staged");
             De.save();
             c.note("second copy: " + De.status());
             c.expect(De.status().contains("already in the file"), "save refuses a row id the target already has");

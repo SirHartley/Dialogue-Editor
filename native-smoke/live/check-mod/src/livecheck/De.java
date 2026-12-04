@@ -183,7 +183,7 @@ public final class De {
         return null;
     }
 
-    private static Class<?> editorClass(String name) {
+    static Class<?> editorClass(String name) {
         try {
             return MethodHandles.privateLookupIn(EditorPanel.class, MethodHandles.lookup()).findClass("dialogueeditor.editor." + name);
         } catch (Throwable t) {
@@ -239,6 +239,11 @@ public final class De {
         locks("setWarned", MethodType.methodType(void.class));
     }
 
+    // the Edit / Tools toggles are area checkboxes without text, so their action is called directly
+    static void view(boolean tools) {
+        call(panel(), "view", MethodType.methodType(void.class, boolean.class), tools);
+    }
+
     // after a lock or target change, the way the Mods tab refreshes
     static void refresh() {
         call(panel(), "refresh", MethodType.methodType(void.class));
@@ -269,7 +274,8 @@ public final class De {
         for (int i = 0; i < all.size(); i++) {
             for (int j = i + 1; j < all.size(); j++) {
                 PositionAPI a = all.get(i).getPosition(), b = all.get(j).getPosition();
-                if (a.getWidth() <= 0 || b.getWidth() <= 0) continue;
+                // area checkboxes (list rows, toggles) have no text and are clipped by their scroller
+                if (a.getWidth() <= 0 || b.getWidth() <= 0 || all.get(i).getText() == null || all.get(j).getText() == null) continue;
                 if (a.getX() < b.getX() + b.getWidth() - 0.5f && b.getX() < a.getX() + a.getWidth() - 0.5f
                         && a.getY() < b.getY() + b.getHeight() - 0.5f && b.getY() < a.getY() + a.getHeight() - 0.5f) {
                     out.add(all.get(i).getText() + " / " + all.get(j).getText());
