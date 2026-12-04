@@ -1,6 +1,5 @@
 package dialogueeditor.rules;
 
-import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -255,16 +254,25 @@ public final class RulesCsv {
             }
         }
         edits.sort((a, b) -> a.start() != b.start() ? Integer.compare(a.start(), b.start()) : Integer.compare(a.end(), b.end()));
-        ByteArrayOutputStream out = new ByteArrayOutputStream(bytes.length + 1024);
+        int size = bytes.length;
         int at = 0;
         for (Edit edit : edits) {
             if (edit.start() < at) throw new IllegalStateException("Overlapping cell edits");
-            out.write(bytes, at, edit.start() - at);
-            out.write(edit.bytes(), 0, edit.bytes().length);
+            size += edit.bytes().length - (edit.end() - edit.start());
             at = edit.end();
         }
-        out.write(bytes, at, bytes.length - at);
-        byte[] result = out.toByteArray();
+        // java.io.ByteArrayOutputStream is blocked by the script class loader
+        byte[] result = new byte[size];
+        int to = 0;
+        at = 0;
+        for (Edit edit : edits) {
+            System.arraycopy(bytes, at, result, to, edit.start() - at);
+            to += edit.start() - at;
+            System.arraycopy(edit.bytes(), 0, result, to, edit.bytes().length);
+            to += edit.bytes().length;
+            at = edit.end();
+        }
+        System.arraycopy(bytes, at, result, to, bytes.length - at);
         verify(result, changes);
         return result;
     }

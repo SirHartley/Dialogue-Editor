@@ -34,6 +34,7 @@ java jars/src/dialogueeditor/tools/ReleaseBuild.java build
 - Compiles against the jars in `lib/`: `starfarer.api.jar`, `lwjgl.jar`, `lwjgl_util.jar`, `json.jar`, `log4j-1.2.9.jar`, `PatchLibAPI.jar`, `LazyLib.jar` and `Kotlin-Runtime.jar`. No game install is needed. `starfarer_obf.jar` is not needed: the code uses only API types.
 - `PatchLibAPI.jar` registers PatchLib's annotation processor, so `build` also checks handler shapes (static, one parameter of the exact context type).
 - Builds into a fresh `out/release-build-*`, keeps only runtime classes (the `tools` package never ships), and replaces the release jar only after a clean compile. The jar must contain the mod plugin `dialogueeditor/DialogueEditorModPlugin.class`.
+- Scans every class's constant pool and refuses the jar when a name the game's script class loader blocks shows up (`java.io` and `java.nio.file.File*` outside its short list, `java.lang.reflect`, `javax.script`, `java.util.prefs`). The list is `ReleaseBuild.GATE_ALLOWED`, copied from 0.98.5a-RC9; the game throws "File access and reflection are not allowed to scripts." the first time such a class is reached, so headless checks miss it.
 - After a game or LazyLib update, copy the new jars into `lib/`. After a PatchLib update, copy `PatchLibAPI.jar` from the PatchLib mod's `jars/` folder (never `PatchLib.jar` or `PatchLibAgent.jar`) and update the version in the table above.
 
 ## Package

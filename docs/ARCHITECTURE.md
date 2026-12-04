@@ -121,7 +121,7 @@ Use `rg --files jars/src/dialogueeditor` for the complete inventory.
 - Text cells: trailing whitespace stripped, then split on a line holding only `OR`. Option cells: trimmed, one option per line as `id:text` or `order:id:text`, `#` lines skipped. Script cells: trimmed, one expression per line, empty and `#` lines skipped.
 - A write replaces only the edited cells' bytes, always quoted, with `\r\n` when the file uses it, and straightens curly quotes in new text. It is refused unless the result reads back with the same header, rows, comment flags and cell counts, and only the edited values changed.
 - Every saved row gets `edited ingame - for review - changes: <list>` in its notes cell, merged into an existing note line. Without a notes column the line goes into the script cell behind `# `. A text edit on a row with `SetTextHighlights`, `Highlight`, `HighlightComms` or `SetTextHighlightColors` adds `check highlights`.
-- Files are read and written with `FileChannel`; `java.io.File` and `java.nio.file.Files` are blocked for mod code.
+- Files are read and written with `FileChannel`. The script class loader blocks `java.io` (except a short list of streams and readers), `java.nio.file.File*` and `java.lang.reflect` for mod code, so the writer builds bytes in plain arrays; `ReleaseBuild build` refuses a jar that names a blocked class ([RELEASE.md](RELEASE.md)).
 
 ### Shared constraints
 
