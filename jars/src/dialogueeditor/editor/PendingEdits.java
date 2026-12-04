@@ -8,9 +8,11 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.UnaryOperator;
 
 // staged cell changes, written to the files on save; kept until saved so closing the editor loses nothing
@@ -20,7 +22,15 @@ public final class PendingEdits {
 
     }
 
+    // a whole row for another file; cells are the origin's when the copy was made, edits come on top
+    public record Copy(RuleFiles.Source origin, RuleFiles.RuleFile target, Map<String, String> cells) {
+
+    }
+
     private static final List<Edit> edits = new ArrayList<>();
+    private static final List<Copy> copies = new ArrayList<>();
+    // target path and row id of every copy made since the game started, with the mod the row came from
+    private static final Map<String, String> copied = new HashMap<>();
 
     private PendingEdits() {
     }
@@ -38,25 +48,59 @@ public final class PendingEdits {
         }
     }
 
+    public static void add(Copy copy) {
+        copies.add(copy);
+        copied.put(key(copy.target(), copy.origin().rowId()), copy.origin().file().modName());
+    }
+
+    // the row in its new file while a copy of the looked up row waits for Save
+    public static RuleFiles.Source copyOf(RuleFiles.Source source) {
+        for (Copy copy : copies) {
+            RuleFiles.Source origin = copy.origin();
+            if (origin.file().path().equals(source.file().path()) && origin.rowId().equals(source.rowId())) return origin.copyTo(copy.target(), copy.cells());
+        }
+        return null;
+    }
+
+    // the mod a row was copied from this session, null for any other row
+    public static String copiedFrom(RuleFiles.Source source) {
+        return copied.get(key(source.file(), source.rowId()));
+    }
+
+    private static String key(RuleFiles.RuleFile file, String rowId) {
+        return file.path() + "\n" + rowId;
+    }
+
     public static int size() {
-        return edits.size();
+        return edits.size() + copies.size();
     }
 
     public static void clear() {
         edits.clear();
+        copies.clear();
     }
 
     // one line per file; a file that fails keeps its edits and the others still save
     public static List<String> save() {
-        Map<Path, List<Edit>> byFile = new LinkedHashMap<>();
-        for (Edit edit : edits) byFile.computeIfAbsent(edit.file().path(), key -> new ArrayList<>()).add(edit);
+        Map<Path, RuleFiles.RuleFile> files = new LinkedHashMap<>();
+        for (Copy copy : copies) files.putIfAbsent(copy.target().path(), copy.target());
+        for (Edit edit : edits) files.putIfAbsent(edit.file().path(), edit.file());
         List<String> report = new ArrayList<>();
-        for (List<Edit> group : byFile.values()) {
-            RuleFiles.RuleFile file = group.get(0).file();
+        for (RuleFiles.RuleFile file : files.values()) {
+            List<Copy> rows = new ArrayList<>();
+            for (Copy copy : copies) {
+                if (copy.target().path().equals(file.path())) rows.add(copy);
+            }
+            List<Edit> group = new ArrayList<>();
+            for (Edit edit : edits) {
+                if (edit.file().path().equals(file.path())) group.add(edit);
+            }
             try {
-                int rows = save(file, group);
+                if (ModLocks.locked(file.modId())) throw new RowEdits.EditException("locked in the Mods tab");
+                int count = save(file, rows, group);
+                copies.removeAll(rows);
                 edits.removeAll(group);
-                report.add("Saved " + rows + (rows == 1 ? " row to " : " rows to ") + file.label());
+                report.add("Saved " + count + (count == 1 ? " row to " : " rows to ") + file.label());
             } catch (IOException | RuntimeException ex) {
                 report.add("Not saved, " + file.label() + ": " + ex.getMessage());
             }
@@ -64,8 +108,16 @@ public final class PendingEdits {
         return report;
     }
 
-    private static int save(RuleFiles.RuleFile file, List<Edit> group) throws IOException {
-        RulesCsv csv = RulesCsv.parse(RuleFiles.read(file.path()));
+    private static int save(RuleFiles.RuleFile file, List<Copy> rows, List<Edit> group) throws IOException {
+        byte[] bytes;
+        if (RuleFiles.exists(file)) bytes = RuleFiles.read(file.path());
+        else if (rows.isEmpty()) throw new RowEdits.EditException("the file is gone");
+        else bytes = RulesCsv.blank(rows.get(0).origin().header());
+        RulesCsv csv = RulesCsv.parse(bytes);
+        for (Copy copy : rows) {
+            if (csv.row(copy.origin().rowId()) != null) throw new RowEdits.EditException("row " + copy.origin().rowId() + " is already in the file");
+            csv = RulesCsv.parse(csv.append(copy.cells()));
+        }
         Map<RulesCsv.Row, Map<Integer, String>> cells = new LinkedHashMap<>();
         Map<RulesCsv.Row, List<String>> notes = new LinkedHashMap<>();
         Map<RulesCsv.Row, Boolean> textChanged = new HashMap<>();
@@ -90,7 +142,9 @@ public final class PendingEdits {
             else changed.put(scriptColumn, RowEdits.addReview(value(row, changed, scriptColumn), items, "# "));
         }
         RuleFiles.write(file, csv.write(cells));
-        return cells.size();
+        Set<RulesCsv.Row> touched = new HashSet<>(cells.keySet());
+        for (Copy copy : rows) touched.add(csv.row(copy.origin().rowId()));
+        return touched.size();
     }
 
     private static int column(RulesCsv csv, String name) {

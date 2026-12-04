@@ -35,14 +35,21 @@ abstract class Entry {
 
     String readOnly() {
         if (source == null) return "Not found in a rules file of the game or an enabled mod";
-        return source.file().vanilla() ? "Vanilla rows are read only" : null;
+        return copyable() ? source.file().modName() + " is locked in the Mods tab" : null;
+    }
+
+    // a row of a locked mod, or of the locked game, can be copied into another mod instead
+    boolean copyable() {
+        return source != null && ModLocks.locked(source.file().modId());
     }
 
     // second line of the entry strip: where the row sits, or the reason it can't be edited
     String state() {
         if (blocked()) return readOnly();
         StringBuilder state = new StringBuilder(where(source));
-        if (source.file().vanilla()) state.append(SEP).append("read only");
+        if (copyable()) state.append(SEP).append("locked");
+        String from = PendingEdits.copiedFrom(source);
+        if (from != null) return state.append(SEP).append("copy of the ").append(from).append(" row, loads after a restart").toString();
         if (!source.dropped().isEmpty()) {
             List<String> mods = new ArrayList<>();
             for (RuleFiles.RuleFile file : source.dropped()) mods.add(file.modName());
@@ -54,7 +61,7 @@ abstract class Entry {
     }
 
     boolean blocked() {
-        return source == null || !source.file().vanilla() && readOnly() != null;
+        return source == null || !copyable() && readOnly() != null;
     }
 
     String source() {
@@ -62,7 +69,7 @@ abstract class Entry {
     }
 
     protected static String where(RuleFiles.Source source) {
-        return source.file().modName() + SEP + source.file().shortName() + SEP + "line " + source.line();
+        return source.file().modName() + SEP + source.file().shortName() + SEP + (source.line() > 0 ? "line " + source.line() : "new row");
     }
 
     boolean option() {
