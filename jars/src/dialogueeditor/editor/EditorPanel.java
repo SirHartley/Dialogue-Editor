@@ -9,6 +9,7 @@ import com.fs.starfarer.api.input.InputEventAPI;
 import com.fs.starfarer.api.ui.Alignment;
 import com.fs.starfarer.api.ui.ButtonAPI;
 import com.fs.starfarer.api.ui.CustomPanelAPI;
+import com.fs.starfarer.api.ui.CutStyle;
 import com.fs.starfarer.api.ui.LabelAPI;
 import com.fs.starfarer.api.ui.PositionAPI;
 import com.fs.starfarer.api.ui.ScrollPanelAPI;
@@ -26,10 +27,8 @@ import java.awt.Color;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 // overlay on the dialog's visual panel; ctrl+e opens and closes it
 public final class EditorPanel {
@@ -39,10 +38,19 @@ public final class EditorPanel {
     // illustrated entities' custom visual panels are 600 wide
     private static final float WIDTH = 600f;
     private static final float MARGIN = 10f;
-    private static final float GAP = 6f;
+    private static final float GAP = 8f;
+    private static final float SECTION = 16f;
     private static final float LINE_H = 20f;
-    private static final float ROW_H = 20f;
-    private static final float ROW_GAP = 2f;
+    private static final float ROW_H = 22f;
+    private static final float ROW_GAP = 4f;
+    private static final float STEP_H = 32f;
+    private static final float ENTRY_H = 50f;
+    private static final float PAD = 8f;
+    private static final float BUTTON_GAP = 6f;
+    private static final float SMALL_W = 68f;
+    private static final float SAVE_W = 96f;
+    private static final float SOURCE_W = 110f;
+    private static final float MIN_FIELD_H = 40f;
     private static final float COLOUR_FIELD_H = 28f;
     private static final String[] PRESETS = {null, "highlight", "good", "bad", "gray", "story"};
 
@@ -134,19 +142,16 @@ public final class EditorPanel {
     private void load() {
         List<DialogueTracker.Shown> shown = DialogueTracker.shown(dialog.getTextPanel());
         List<RuleAPI> rules = DialogueTracker.rules();
-        Set<String> ids = new LinkedHashSet<>();
-        Map<String, List<String>> loaded = new HashMap<>();
-        for (RuleAPI rule : rules) {
-            ids.add(rule.getId());
-            loaded.put(rule.getId(), rule.getText());
-        }
+        List<RuleFiles.Wanted> wanted = new ArrayList<>();
+        for (RuleAPI rule : rules) wanted.add(new RuleFiles.Wanted(rule.getId(), rule.getTrigger(), rule.getText()));
         for (DialogueTracker.Shown paragraph : shown) {
-            ids.add(paragraph.ruleId());
-            if (paragraph.rule() != null) loaded.put(paragraph.ruleId(), paragraph.rule().getText());
+            RuleAPI rule = paragraph.rule();
+            if (rule == null) wanted.add(new RuleFiles.Wanted(paragraph.ruleId(), null, null));
+            else wanted.add(new RuleFiles.Wanted(rule.getId(), rule.getTrigger(), rule.getText()));
         }
-        RuleFiles.Lookup lookup = RuleFiles.find(ids, loaded);
+        RuleFiles.Lookup lookup = RuleFiles.find(wanted);
         List<String> errors = new ArrayList<>(lookup.errors());
-        for (RuleFiles.Source source : lookup.sources().values()) {
+        for (RuleFiles.Source source : lookup.sources()) {
             try {
                 PendingEdits.replay(source);
             } catch (RowEdits.EditException ex) {
@@ -154,9 +159,10 @@ public final class EditorPanel {
             }
         }
 
-        entries = new ArrayList<>(options(rules, lookup.sources()));
+        entries = new ArrayList<>(options(rules, lookup));
         for (DialogueTracker.Shown paragraph : shown) {
-            RuleFiles.Source source = lookup.sources().get(paragraph.ruleId());
+            RuleAPI rule = paragraph.rule();
+            RuleFiles.Source source = lookup.source(paragraph.ruleId(), rule == null ? null : rule.getTrigger());
             entries.add(paragraph.command() == null ? new TextEntry(paragraph, source) : new CommandTextEntry(paragraph, source));
         }
         for (String error : errors) log.warn(error);
@@ -173,12 +179,12 @@ public final class EditorPanel {
     }
 
     // rules run oldest first: a rule adds its options, then its script may relabel or colour them
-    private List<OptionEntry> options(List<RuleAPI> rules, Map<String, RuleFiles.Source> sources) {
+    private List<OptionEntry> options(List<RuleAPI> rules, RuleFiles.Lookup lookup) {
         OptionPanelAPI panel = dialog.getOptionPanel();
         Map<String, OptionEntry> byId = new LinkedHashMap<>();
         Map<String, Object[]> colours = new HashMap<>();
         for (RuleAPI rule : rules) {
-            RuleFiles.Source source = sources.get(rule.getId());
+            RuleFiles.Source source = lookup.source(rule.getId(), rule.getTrigger());
             for (Option option : rule.getOptions()) {
                 if (panel.hasOption(option.id)) byId.put(option.id, new OptionEntry(option.id, rule, option, option.text, source));
             }
@@ -230,46 +236,86 @@ public final class EditorPanel {
         }
     }
 
+    // title, step strip, list, field, entry strip, status line, bottom row; the field takes what is left
     private void build(CustomPanelAPI p, float w, float h) {
         float x = MARGIN;
         float iw = w - 2f * MARGIN;
-        float y = MARGIN;
-        Ui.heading(p, x, y, iw, "Dialogue editor");
-        y += Ui.HEADING_H + GAP;
+        float bottom = h - MARGIN;
+        Ui.heading(p, x, MARGIN, iw - Ui.HELP - 6f, "Dialogue editor");
+        Ui.tooltip(p, Ui.helpIcon(p, x + iw - Ui.HELP, MARGIN - 1f), 360f, TooltipMakerAPI.TooltipLocation.BELOW,
+                "Apply shows an edit in the running game. Save writes all applied edits into the rules files of their mods.",
+                "Ctrl+E closes the editor.");
+        float y = MARGIN + Ui.HEADING_H + GAP;
+        buildStep(p, x, y, iw);
+        y += STEP_H + ROW_GAP;
 
-        int rows = Math.max(3, (int) Math.floor((h * 0.36f + ROW_GAP) / (ROW_H + ROW_GAP)));
-        float listH = rows * (ROW_H + ROW_GAP) - ROW_GAP;
-        buildList(p, x, y, iw, listH);
-        y += listH + GAP + 4f;
-
-        float buttonsY = h - MARGIN - Ui.BUTTON_H;
-        float statusY = buttonsY - GAP - LINE_H;
-        LabelAPI statusLabel = Ui.text(p, x, statusY, iw, LINE_H, status, Ui.INS15, statusColor, Alignment.LMID);
-        if (!statusLabel.getText().equals(status.replace('\n', ' '))) Ui.tooltip(p, (UIComponentAPI) statusLabel, Math.min(500f, iw), status);
+        float buttonsY = bottom - Ui.BUTTON_H;
+        float ruleY = buttonsY - 12f;
+        float statusY = ruleY - 6f - LINE_H;
+        float entryY = statusY - 6f - ENTRY_H;
+        Ui.line(p, x, statusY, iw, LINE_H, status, statusColor);
+        Ui.rule(p, x, ruleY, iw);
         buildButtons(p, x, buttonsY, iw);
 
+        // the list keeps its height when the colour block shows, so room for the block is always held back
         Entry entry = selectedEntry();
+        float colourMax = GAP + LINE_H + 4f + presetRows(iw) * (Ui.BUTTON_H + 4f) + COLOUR_FIELD_H;
+        float colourH = entry instanceof OptionEntry ? colourMax : 0f;
+        float pitch = ROW_H + ROW_GAP;
+        float room = entryY - GAP - y - SECTION - MIN_FIELD_H - colourMax;
+        int rows = Math.max(2, (int) Math.floor(Math.min(h * 0.27f + ROW_GAP, room + ROW_GAP) / pitch));
+        float listH = rows * pitch - ROW_GAP;
+        buildList(p, x, y, iw, listH);
+        y += listH + SECTION;
         if (entry == null) return;
-        String readOnly = entry.readOnly();
-        Ui.text(p, x, y, iw, LINE_H, readOnly != null ? readOnly : entry.where(), Ui.INS15, readOnly != null ? Ui.neg() : Ui.gray(), Alignment.LMID);
-        y += LINE_H + 4f;
 
-        float colourH = entry instanceof OptionEntry ? GAP + LINE_H + 4f + presetRows(iw) * (Ui.BUTTON_H + 4f) + COLOUR_FIELD_H : 0f;
-        float fieldH = Math.max(40f, statusY - GAP - y - colourH);
+        float fieldH = Math.max(MIN_FIELD_H, entryY - GAP - y - colourH);
         CustomPanelAPI box = p.createCustomPanel(iw, fieldH, field);
         p.addComponent(box).inTL(x, y);
-        y += fieldH;
+        if (entry instanceof OptionEntry option) buildColour(p, option, x, y + fieldH + GAP, iw);
+        buildEntry(p, entry, x, entryY, iw);
+    }
 
-        if (entry instanceof OptionEntry option) buildColour(p, option, x, y + GAP, iw);
+    private void buildStep(CustomPanelAPI p, float x, float y, float w) {
+        CustomPanelAPI strip = Ui.strip(p, x, y, w, STEP_H);
+        int count = ConversationHistory.count(dialog);
+        String option = ConversationHistory.stepOption(dialog);
+        float textW = w - 3f * PAD - SMALL_W;
+        float textY = (float) Math.floor((STEP_H - LINE_H) / 2f);
+        if (count == 0) {
+            Ui.line(strip, PAD, textY, textW, LINE_H, "No rules step yet", Ui.gray());
+        } else {
+            String step = "Step " + count;
+            LabelAPI label = Ui.line(strip, PAD, textY, textW, LINE_H, option == null ? step + ", the opening" : step + " after \"" + option + "\"", Ui.text());
+            if (option != null && label.getText().length() > step.length() + 6) {
+                label.setHighlightColor(Ui.gray());
+                label.setHighlight(step.length() + 1, step.length() + 6);
+            }
+        }
+        Ui.button(strip, w - PAD - SMALL_W, (float) Math.floor((STEP_H - Ui.BUTTON_H) / 2f), SMALL_W, "Back", Ui.base(), Ui.dark(),
+                ConversationHistory.previous(dialog) == null ? null : this::back);
+    }
+
+    // the row id over where the row sits; a reason in red replaces the second line when the entry can't be edited
+    private void buildEntry(CustomPanelAPI p, Entry entry, float x, float y, float w) {
+        CustomPanelAPI strip = Ui.strip(p, x, y, w, ENTRY_H);
+        float textW = w - 3f * PAD - SMALL_W;
+        Ui.line(strip, PAD, 6f, textW, LINE_H, entry.ruleId, Ui.text());
+        Ui.line(strip, PAD, 25f, textW, LINE_H, entry.state(), entry.blocked() ? Ui.neg() : Ui.gray());
+        Ui.button(strip, w - PAD - SMALL_W, (float) Math.floor((ENTRY_H - Ui.BUTTON_H) / 2f), SMALL_W, "Apply", Ui.base(), Ui.dark(),
+                entry.readOnly() != null ? null : this::apply);
     }
 
     private void buildList(CustomPanelAPI p, float x, float y, float w, float h) {
         CustomPanelAPI holder = Ui.painted(p, x, y, w, h, null);
         listElement = holder.createUIElement(w + Ui.INSET, h, true);
         float rowW = w - 10f;
+        float previewX = 96f;
+        float sourceW = rowW >= 440f ? SOURCE_W : 0f;
+        float previewW = rowW - previewX - PAD - (sourceW > 0f ? sourceW + PAD : 0f);
         if (entries.isEmpty()) {
             CustomPanelAPI row = holder.createCustomPanel(rowW, ROW_H, new Ui.Canvas(null));
-            Ui.text(row, 8f, 0f, rowW - 16f, ROW_H, "Nothing shown from rules yet", Ui.INS15, Ui.gray(), Alignment.LMID);
+            Ui.text(row, PAD, 0f, rowW - 2f * PAD, ROW_H, "Nothing shown from rules yet", Ui.INS15, Ui.gray(), Alignment.LMID);
             listElement.addCustom(row, 0f);
         }
         for (int i = 0; i < entries.size(); i++) {
@@ -284,8 +330,9 @@ public final class EditorPanel {
             row.addUIElement(area).inTL(-Ui.INSET, 0f);
             button.setChecked(i == selected);
             Color color = entry.readOnly() != null ? Ui.gray() : Ui.text();
-            Ui.text(row, 8f, 0f, 80f, ROW_H, entry.kind(), Ui.INS15, Ui.gray(), Alignment.LMID);
-            Ui.text(row, 92f, 0f, rowW - 100f, ROW_H, entry.preview(), Ui.INS15, color, Alignment.LMID);
+            Ui.text(row, PAD, 0f, previewX - PAD - 4f, ROW_H, entry.kind(), Ui.INS15, Ui.gray(), Alignment.LMID);
+            Ui.text(row, previewX, 0f, previewW, ROW_H, entry.preview(), Ui.INS15, color, Alignment.LMID);
+            if (sourceW > 0f) Ui.text(row, rowW - PAD - sourceW, 0f, sourceW, ROW_H, entry.source(), Ui.INS15, Ui.gray(), Alignment.RMID);
             listElement.addCustom(row, i == 0 ? 0f : ROW_GAP);
         }
         holder.addUIElement(listElement).inTL(-Ui.INSET, 0f);
@@ -294,8 +341,8 @@ public final class EditorPanel {
     private void buildColour(CustomPanelAPI p, OptionEntry option, float x, float y, float w) {
         String where = option.colourWhere();
         String current = "Colour: " + (option.colour() == null ? "default" : option.colour());
-        Ui.text(p, x, y, w, LINE_H, where == null ? current + ", read only" : current + "  (" + where + ")", Ui.INS15,
-                where == null ? Ui.neg() : Ui.gray(), Alignment.LMID);
+        String place = where == null ? ", read only" : where.isEmpty() ? "" : "  (" + where + ")";
+        Ui.line(p, x, y, w, LINE_H, current + place, where == null ? Ui.neg() : Ui.gray());
         y += LINE_H + 4f;
 
         int rows = presetRows(w);
@@ -337,36 +384,12 @@ public final class EditorPanel {
         return new Misc.Token(preset, Misc.TokenType.LITERAL).getColor(null);
     }
 
-    // apply and save left, back refresh close right; equal widths unless a label needs more
     private void buildButtons(CustomPanelAPI p, float x, float y, float w) {
         int pending = PendingEdits.size();
-        String[] labels = {"Apply", pending == 0 ? "Save" : "Save (" + pending + ")", "Back", "Refresh", "Close"};
-        float[] widths = new float[labels.length];
-        float uniform = (float) Math.min(110f, Math.floor((w - 16f) / 5f));
-        float needed = 0f;
-        boolean fits = true;
-        for (int i = 0; i < labels.length; i++) {
-            widths[i] = Ui.buttonWidth(labels[i]);
-            needed += widths[i];
-            fits &= widths[i] <= uniform;
-        }
-        float spare = w - 16f - needed;
-        for (int i = 0; i < labels.length; i++) {
-            widths[i] = fits || spare < 0f ? uniform : widths[i] + (float) Math.floor(spare / labels.length);
-        }
-        Entry entry = selectedEntry();
-        Runnable apply = entry == null || entry.readOnly() != null ? null : this::apply;
-        Ui.button(p, x, y, widths[0], labels[0], Ui.text(), Ui.fill(Ui.GREEN), apply);
-        Ui.button(p, x + widths[0] + 4f, y, widths[1], labels[1], Ui.text(), Ui.fill(Ui.GREEN), pending == 0 ? null : this::save);
         float right = x + w;
-        Ui.button(p, right - widths[4], y, widths[4], labels[4], Ui.base(), Ui.dark(), this::close);
-        right -= widths[4] + 4f;
-        Ui.button(p, right - widths[3], y, widths[3], labels[3], Ui.base(), Ui.dark(), () -> {
-            load();
-            rebuild();
-        });
-        right -= widths[3] + 4f;
-        Ui.button(p, right - widths[2], y, widths[2], labels[2], Ui.base(), Ui.dark(), ConversationHistory.previous(dialog) == null ? null : this::back);
+        Ui.button(p, right - SAVE_W, y, SAVE_W, pending == 0 ? "Save" : "Save (" + pending + ")", Ui.text(), Ui.fill(Ui.GREEN), CutStyle.TL_BR,
+                pending == 0 ? null : this::save);
+        Ui.button(p, right - SAVE_W - BUTTON_GAP - SMALL_W, y, SMALL_W, "Close", Ui.base(), Ui.dark(), CutStyle.TL_BR, this::close);
     }
 
     private void apply() {

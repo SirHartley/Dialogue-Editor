@@ -89,7 +89,7 @@ public final class PendingEdits {
             if (notesColumn >= 0) changed.put(notesColumn, RowEdits.addReview(value(row, changed, notesColumn), items, ""));
             else changed.put(scriptColumn, RowEdits.addReview(value(row, changed, scriptColumn), items, "# "));
         }
-        RuleFiles.write(file.path(), csv.write(cells));
+        RuleFiles.write(file, csv.write(cells));
         return cells.size();
     }
 

@@ -2,6 +2,8 @@ package dialogueeditor.rules;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
@@ -37,6 +39,7 @@ public final class RulesCsv {
     private final List<Row> rows;
     private final Map<String, Row> byId = new HashMap<>();
     private final boolean crlf;
+    private int[] lines;
 
     private RulesCsv(byte[] bytes, List<String> header, List<Row> rows, boolean crlf) {
         this.bytes = bytes;
@@ -68,6 +71,113 @@ public final class RulesCsv {
 
     public Row row(String id) {
         return byId.get(id);
+    }
+
+    // 1 based line of the row in the file it was read from, the header is line 1
+    public int line(Row row) {
+        if (lines != null) return lines[rows.indexOf(row)];
+        int line = 1;
+        for (int i = 0; i < row.start(); i++) {
+            if (bytes[i] == '\n') line++;
+        }
+        return line;
+    }
+
+    // the header and the rows whose first cell names one of the ids; walks the bytes with the loader's quote rules and builds cells only for those rows
+    public static RulesCsv rows(byte[] b, Collection<String> ids) {
+        int at = b.length >= 3 && (b[0] & 0xff) == 0xef && (b[1] & 0xff) == 0xbb && (b[2] & 0xff) == 0xbf ? 3 : 0;
+        while (at < b.length && b[at] != '\n') at++;
+        if (at >= b.length) return parse(b);
+        int headerEnd = ++at;
+        int longest = 0;
+        for (String id : ids) longest = Math.max(longest, id.getBytes(StandardCharsets.UTF_8).length);
+
+        List<int[]> picked = new ArrayList<>();
+        int size = headerEnd;
+        int line = 2;
+        int rowStart = at;
+        int rowLine = line;
+        int firstEnd = -1;
+        boolean quoted = false;
+        while (at <= b.length) {
+            boolean end = at == b.length;
+            int quote = end ? 0 : quoteLength(b, at);
+            if (quote > 0) {
+                int next = at + quote;
+                while (next < b.length && b[next] == '\r') next++;
+                int second = next < b.length ? quoteLength(b, next) : 0;
+                if (second > 0) {
+                    at = next + second;
+                } else {
+                    quoted = !quoted;
+                    at += quote;
+                }
+                continue;
+            }
+            if (!end && b[at] == '\n') line++;
+            if (!quoted && firstEnd < 0 && (end || b[at] == ',' || b[at] == '\n')) firstEnd = at;
+            if (!quoted && (end || b[at] == '\n')) {
+                if (wanted(b, rowStart, firstEnd, longest, ids)) {
+                    picked.add(new int[]{rowStart, at, rowLine});
+                    size += at - rowStart + 1;
+                }
+                rowStart = at + 1;
+                rowLine = line;
+                firstEnd = -1;
+            }
+            at++;
+        }
+        if (quoted) throw new IllegalStateException("Mismatched quotes in rules file");
+
+        byte[] part = new byte[size];
+        System.arraycopy(b, 0, part, 0, headerEnd);
+        int to = headerEnd;
+        int[] lines = new int[picked.size()];
+        for (int i = 0; i < picked.size(); i++) {
+            int[] row = picked.get(i);
+            System.arraycopy(b, row[0], part, to, row[1] - row[0]);
+            to += row[1] - row[0];
+            part[to++] = '\n';
+            lines[i] = row[2];
+        }
+        RulesCsv csv = parse(part);
+        if (csv.rows.size() != lines.length) return parse(b);
+        csv.lines = lines;
+        return csv;
+    }
+
+    // a straight quote, or a run of curly double quotes, which the loader reads as one quote
+    private static int quoteLength(byte[] b, int at) {
+        if (b[at] == '"') return 1;
+        int end = at;
+        while (end + 2 < b.length && (b[end] & 0xff) == 0xe2 && (b[end + 1] & 0xff) == 0x80
+                && ((b[end + 2] & 0xff) == 0x9c || (b[end + 2] & 0xff) == 0x9d)) {
+            end += 3;
+        }
+        return end - at;
+    }
+
+    private static boolean wanted(byte[] b, int start, int end, int longest, Collection<String> ids) {
+        while (start < end && b[start] == '\r') start++;
+        if (start >= end || b[start] == '#') return false;
+        boolean plain = true;
+        for (int i = start; i < end && plain; i++) plain = b[i] > 0 && b[i] != '"' && b[i] != '\r';
+        if (plain) return end - start <= longest && ids.contains(new String(b, start, end - start, StandardCharsets.US_ASCII));
+
+        List<Unit> units = decode(Arrays.copyOfRange(b, start, end));
+        StringBuilder value = new StringBuilder();
+        for (int i = 0; i < units.size(); i++) {
+            Unit unit = units.get(i);
+            if (unit.kind() == Kind.QUOTE) {
+                int next = nextSolid(units, i + 1);
+                if (next < 0 || units.get(next).kind() != Kind.QUOTE) continue;
+                value.append('"');
+                i = next;
+            } else if (unit.kind() == Kind.CHAR) {
+                value.append(text(unit));
+            }
+        }
+        return ids.contains(value.toString());
     }
 
     // mirrors the game's loader: utf-8, \r dropped, curly double quote runs act as quotes, curly single and bad bytes read as '
@@ -234,6 +344,7 @@ public final class RulesCsv {
     }
 
     public byte[] write(Map<Row, Map<Integer, String>> changes) {
+        if (lines != null) throw new IllegalStateException("Only a whole file can be written");
         List<Edit> edits = new ArrayList<>();
         for (var change : changes.entrySet()) {
             Row row = change.getKey();
