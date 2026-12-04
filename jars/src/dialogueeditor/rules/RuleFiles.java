@@ -31,6 +31,7 @@ public final class RuleFiles {
 
     // the game's own files change only through write while the game runs
     private static final Map<Path, byte[]> vanillaBytes = new HashMap<>();
+    private static final Map<Path, Set<String>> names = new HashMap<>();
 
     // order is the mod's place in the load order; modId is null and order is last for the game's own files
     public record RuleFile(Path path, String modName, String relative, boolean vanilla, boolean replaces, String modId, int order) {
@@ -118,6 +119,9 @@ public final class RuleFiles {
     }
 
     // trigger and text are null when the loaded rule is not known
+    public record Names(RuleFile file, Set<String> names) {
+    }
+
     public record Wanted(String id, String trigger, List<String> text) {
 
     }
@@ -233,6 +237,29 @@ public final class RuleFiles {
         return new ModList(new ArrayList<>(found.values()), all.size() - mods);
     }
 
+    // $names written in each rules file that exists, files in merge order; a file is scanned once until forgetNames or a write
+    public static List<Names> names() {
+        List<Names> result = new ArrayList<>();
+        for (RuleFile file : files()) {
+            Set<String> found = names.get(file.path());
+            if (found == null) {
+                try {
+                    found = RuleNames.scan(file.vanilla() ? vanilla(file.path()) : read(file.path()));
+                } catch (IOException ex) {
+                    continue;
+                }
+                names.put(file.path(), found);
+            }
+            result.add(new Names(file, found));
+        }
+        return result;
+    }
+
+    // mods' files change outside the game; the game's own copy only through write
+    public static void forgetNames() {
+        names.keySet().removeIf(path -> !vanillaBytes.containsKey(path));
+    }
+
     public static boolean exists(RuleFile file) {
         try (FileChannel channel = FileChannel.open(file.path(), StandardOpenOption.READ)) {
             return true;
@@ -279,6 +306,7 @@ public final class RuleFiles {
             while (buffer.hasRemaining()) channel.write(buffer);
             channel.force(true);
             if (file.vanilla()) vanillaBytes.put(file.path(), bytes);
+            names.remove(file.path());
         } catch (NoSuchFileException ex) {
             throw new IOException("the mod has no folder for " + file.relative() + ", create it first");
         }

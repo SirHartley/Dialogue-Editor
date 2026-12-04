@@ -33,7 +33,9 @@ Safe to add or remove during a campaign. Supports Version Checker.
 | Option | The label in the Options cell, or in the `SetOptionText` line that set it. |
 | Option colour | The `SetOptionColor` line for that option. Default removes it, a new colour adds one to the row that sets the label. Presets plus any value `SetOptionColor` takes (`r,g,b,a`, a faction id, a settings colour, a `$variable`). |
 
-`$tokens` stay as you type them and are replaced when the paragraph shows.
+`$tokens` stay as you type them and are replaced when the paragraph shows. Typing `$` opens a list under the caret with every token and memory key the dialog can print right now, its current value and where it comes from, followed by the names your mods' and the game's rules files use. Up and Down pick, Enter or Tab inserts, Esc closes, **Ctrl+Space** opens it anywhere. Known names are drawn in the interface colour. A name nothing knows is orange and named in the status line with the closest match; it does not block Apply.
+
+**Ctrl+Enter** applies the text.
 
 Every row Save changes gets a line in its notes cell: `edited ingame - for review - changes: <list>`, so you can find and review the edits later. A text edit on a row with text highlights adds `check highlights`: highlights match words, so they stop working when those words change.
 
