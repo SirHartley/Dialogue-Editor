@@ -388,6 +388,50 @@ public final class RulesCsv {
         return result;
     }
 
+    // bytes of a new file that holds only the header
+    public static byte[] blank(List<String> header) {
+        return (String.join(",", header) + "\n").getBytes(StandardCharsets.UTF_8);
+    }
+
+    // adds a row at the end, values by column name; every other byte stays, a missing last line break is added first
+    public byte[] append(Map<String, String> values) {
+        if (lines != null) throw new IllegalStateException("Only a whole file can be written");
+        for (var value : values.entrySet()) {
+            if (!value.getValue().isEmpty() && column(value.getKey()) < 0) throw new IllegalStateException("The file has no " + value.getKey() + " column");
+        }
+        String newline = crlf ? "\r\n" : "\n";
+        List<String> expected = new ArrayList<>();
+        StringBuilder row = new StringBuilder();
+        if (bytes.length > 0 && bytes[bytes.length - 1] != '\n') row.append(newline);
+        for (int i = 0; i < header.size(); i++) {
+            String value = straighten(values.getOrDefault(header.get(i), ""));
+            expected.add(value);
+            if (i > 0) row.append(',');
+            row.append(new String(encode(value), StandardCharsets.UTF_8));
+        }
+        row.append(newline);
+        byte[] added = row.toString().getBytes(StandardCharsets.UTF_8);
+        byte[] result = Arrays.copyOf(bytes, bytes.length + added.length);
+        System.arraycopy(added, 0, result, bytes.length, added.length);
+
+        RulesCsv after = parse(result);
+        if (!after.header.equals(header) || after.rows.size() != rows.size() + 1) throw new IllegalStateException("File with the new row does not read back with one more row");
+        for (int i = 0; i < rows.size(); i++) {
+            if (!values(rows.get(i)).equals(values(after.rows.get(i)))) throw new IllegalStateException("File with the new row changes row " + (i + 1));
+        }
+        List<String> read = values(after.rows.get(rows.size()));
+        for (int i = 0; i < expected.size(); i++) {
+            if (!normalize(expected.get(i)).equals(normalize(i < read.size() ? read.get(i) : ""))) throw new IllegalStateException("The new row reads back a different value");
+        }
+        return result;
+    }
+
+    private static List<String> values(Row row) {
+        List<String> values = new ArrayList<>();
+        for (Cell cell : row.cells()) values.add(cell.value());
+        return values;
+    }
+
     private byte[] encode(String value) {
         if (value.isEmpty()) return new byte[0];
         String text = "\"" + value.replace("\"", "\"\"") + "\"";

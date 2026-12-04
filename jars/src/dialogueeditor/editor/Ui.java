@@ -177,6 +177,10 @@ final class Ui {
 
     // the 1 x 1 element only makes the tooltip and is never added
     static void tooltip(CustomPanelAPI p, UIComponentAPI target, float w, TooltipMakerAPI.TooltipLocation location, String... paragraphs) {
+        tooltip(p, target, w, location, null, paragraphs);
+    }
+
+    static void tooltip(CustomPanelAPI p, UIComponentAPI target, float w, TooltipMakerAPI.TooltipLocation location, String title, String[] paragraphs) {
         p.createUIElement(1f, 1f, false).addTooltipTo(new BaseTooltipCreator() {
             @Override
             public float getTooltipWidth(Object tooltipParam) {
@@ -185,7 +189,8 @@ final class Ui {
 
             @Override
             public void createTooltip(TooltipMakerAPI tooltip, boolean expanded, Object tooltipParam) {
-                for (int i = 0; i < paragraphs.length; i++) tooltip.addPara(paragraphs[i], i == 0 ? 0f : 10f);
+                if (title != null) tooltip.addPara(title, Misc.getHighlightColor(), 0f);
+                for (int i = 0; i < paragraphs.length; i++) tooltip.addPara(paragraphs[i], i == 0 && title == null ? 0f : 10f);
             }
         }, target, location);
     }
@@ -200,6 +205,31 @@ final class Ui {
     // black box with a 1 px border; children are placed from its outer edge
     static CustomPanelAPI strip(CustomPanelAPI parent, float x, float y, float w, float h) {
         return painted(parent, x, y, w, h, (pos, alpha) -> outline(pos.getX(), pos.getY(), pos.getWidth(), pos.getHeight(), dark(), alpha));
+    }
+
+    // area toggle: black with a border, filled while on
+    static ButtonAPI toggle(CustomPanelAPI p, float x, float y, float w, float h, String label, boolean on, Runnable action) {
+        TooltipMakerAPI element = p.createUIElement(w + INSET, h, false);
+        ButtonAPI button = element.addAreaCheckbox(fit(label, ORB12, w - 8f), action, base(), dark(), bright(), w, h, 0f);
+        p.addUIElement(element).inTL(x - INSET, y);
+        button.setChecked(on);
+        return button;
+    }
+
+    static ButtonAPI checkbox(CustomPanelAPI p, float x, float y, float w, float h, String label, boolean on, Runnable action) {
+        TooltipMakerAPI element = p.createUIElement(w + INSET, h, false);
+        ButtonAPI button = element.addCheckbox(w, h, fit(label, INS15, w - 30f), action, ButtonAPI.UICheckboxSize.SMALL, 0f);
+        p.addUIElement(element).inTL(x - INSET, y);
+        button.setChecked(on);
+        return button;
+    }
+
+    // table head: dark bar, labels as {text, x, width, alignment}
+    static void head(CustomPanelAPI parent, float x, float y, float w, Object[]... columns) {
+        CustomPanelAPI bar = painted(parent, x, y, w, HEADING_H, (pos, alpha) -> quad(pos.getX(), pos.getY(), pos.getWidth(), pos.getHeight(), dark(), alpha));
+        for (Object[] column : columns) {
+            text(bar, (Float) column[1], 0f, (Float) column[2], HEADING_H, (String) column[0], ORB12, base(), (Alignment) column[3]);
+        }
     }
 
     static void rule(CustomPanelAPI parent, float x, float y, float w) {

@@ -17,16 +17,19 @@ Technical routing for the current implementation, checked against game `0.98.5a-
 | Editor list is empty or misses a paragraph | PatchLib debug menu (Ctrl+P) for the five text patches in `tracking` -> `tracking/DialogueTracker.ruleText` / `commandText` -> [shown text contract](#shown-text) |
 | Editor lists text from before the last option click, or does not follow a click | `tracking/ConversationPatch` -> `tracking/DialogueTracker.newStep` -> `editor/EditorPanel.stepShown` -> `Root.advance` |
 | Back is greyed out or restores the wrong state | `tracking/ConversationHistory.previous` / `back`; [conversation history contract](#conversation-history) |
-| An entry shows as read only | `editor/Entry.readOnly` (vanilla row, or no file holds the id) or `editor/TextEntry.readOnly` / `CommandTextEntry.readOnly`; the reason is the entry strip's second line from `Entry.state` |
+| An entry shows as read only or locked | `editor/Entry.readOnly` (the row's mod or the game is locked in `editor/ModLocks`, or no file holds the id) or `editor/TextEntry.readOnly` / `CommandTextEntry.readOnly`; the reason is the entry strip's second line from `Entry.state` |
+| Copy to my mod is missing, greyed out or copies to the wrong mod | `editor/EditorPanel.buildEntry` (`Entry.copyable`, `ModLocks.target`, `rules/RuleFiles.fileOf`, `copyBlock`) -> `EditorPanel.copy` -> `editor/PendingEdits.add(Copy)`; [row copies contract](#row-copies) |
+| A lock, the copy target or the vanilla warning is not remembered | `editor/ModLocks` (`saves/common/dialogueeditor_locks.json`); `editor/EditorPanel.warnVanilla` -> `editor/VanillaWarning` |
+| Mods tab lists the wrong mods | `editor/EditorPanel.buildMods` -> `rules/RuleFiles.mods` |
 | An entry names the wrong mod, file or line, or misses a copy that did not load | `editor/EditorPanel.load` -> `rules/RuleFiles.find` -> `rules/RuleFiles.files` (merge order) -> `rules/RulesCsv.rows` -> `rules/RulesIndex.pick`; [rules merge contract](#rules-merge) |
 | An entry says the file changed since the game loaded it | `editor/Entry.state` -> `rules/RuleFiles.Source.matches` -> `rules/RulesIndex.matches` (trigger and text of the file row against the loaded rule) |
 | An option is missing from the list | `editor/EditorPanel.options`; only options a recent rule added or relabelled are listed, see [options contract](#options) |
 | Apply shows "no longer matches the file" | The file changed since the editor opened, or the loaded rule differs from the file: `rules/RowEdits.replaceVariant` / `replaceOptionText` / `replaceArg` and `same` |
-| Save fails or writes the wrong cell | `editor/PendingEdits.save` -> `rules/RulesCsv.parse` / `write` / `verify` -> `rules/RuleFiles.write` (refuses the game's own files); [rules.csv contracts](#rulescsv-contracts) |
+| Save fails or writes the wrong cell | `editor/PendingEdits.save` -> `rules/RulesCsv.parse` / `write` / `verify` -> `rules/RuleFiles.write`; a locked file is refused in `PendingEdits.save`; [rules.csv contracts](#rulescsv-contracts) |
 | Review note missing or wrong | `editor/PendingEdits.save` -> `rules/RowEdits.addReview` |
 | Shown paragraph not updated after Apply, or paragraphs overlap | `editor/LiveRules.relabel` (`LabelAPI.setText`, `autoSizeToWidth`, `TextPanelAPI.updateSize`) |
 | Option colour not shown | `editor/OptionEntry.applyColour` -> `InteractionDialogAPI.setOptionColor`; colour names in [options contract](#options) |
-| Step strip shows the wrong step, or the layout overlaps on a low panel | `editor/EditorPanel.buildStep` (`tracking/ConversationHistory.count` / `stepOption`); `editor/EditorPanel.build` gives the list what the field and the colour block leave |
+| Step strip shows the wrong step, or the layout overlaps on a low panel | `editor/EditorPanel.buildStep` (`tracking/ConversationHistory.count` / `stepOption`); `editor/EditorPanel.build` gives the list what a 40 px field or an option's label field and colour rows (`colourRows`) leave, at most 27% of the height |
 | Overlay in the wrong place, clicks reach the dialog below | `editor/EditorPanel` constructor (`rightOfTop` of the text panel) and `Root.processInput` -> `editor/Ui.Canvas.keepMouse` |
 | Fleet display or a picture draws over the editor | `editor/EditorPanel.keepOnTop`, see [shared constraints](#shared-constraints) |
 
@@ -39,7 +42,7 @@ Technical routing for the current implementation, checked against game `0.98.5a-
 | PatchLib discovery | PatchLib scans the jar for `@Patch` classes: `tracking/RulePickPatch` (every `RuleAPI` class), `tracking/FireBestTextPatch`, `FireAllTextPatch`, `AddTextPatch`, `AddTextSmallPatch` (their vanilla rule commands), `tracking/ConversationPatch` (`RuleBasedInteractionDialogPluginImpl`), `tracking/DialogDismissPatch` (every `InteractionDialogAPI` class), `tracking/MemoryJournalPatch` (every `MemoryAPI` class); nothing is registered by hand |
 | `data/config/version/version_files.csv` | Version Checker entry for `DialogueEditor.version` |
 
-The tracker records while dialogs run, whether or not the editor is open: the last 200 picked rules and the shown paragraphs of the current step (at most 80), each with its text panel. A dialog opening or an option click starts a step and drops the paragraphs before it. `ConversationHistory` keeps the last 50 steps of the open conversation with the memory keys each step changed, and drops them when the dialog is dismissed, another dialog starts a step, or a game loads. Ctrl+E reads the rules files of the enabled mods and the game, builds the list and adds the overlay to the dialog; Ctrl+E again or Close removes it. Staged edits live in `PendingEdits` until Save, also across dialogs, and are lost when the game closes. Nothing is saved in the save game.
+The tracker records while dialogs run, whether or not the editor is open: the last 200 picked rules and the shown paragraphs of the current step (at most 80), each with its text panel. A dialog opening or an option click starts a step and drops the paragraphs before it. `ConversationHistory` keeps the last 50 steps of the open conversation with the memory keys each step changed, and drops them when the dialog is dismissed, another dialog starts a step, or a game loads. Ctrl+E reads the rules files of the enabled mods and the game, builds the list and adds the overlay to the dialog; Ctrl+E again or Close removes it. Staged edits and row copies live in `PendingEdits` until Save, also across dialogs, and are lost when the game closes. Locks, the copy target and the "vanilla warning shown" flag are in `saves/common/dialogueeditor_locks.json` (`ModLocks`). Nothing is saved in the save game.
 
 ### Build and checks
 
@@ -49,7 +52,7 @@ The tracker records while dialogs run, whether or not the editor is open: the la
 java -cp "out/release-build-<n>/classes:lib/*" dialogueeditor.tools.RulesCsvChecks [path/to/rules.csv]
 ```
 
-It checks the reader (BOM, comment rows, skipped empty lines, doubled quotes, multi line cells, curly quotes, CRLF, first row per id), the writer (only the edited cell changes, missing trailing columns, curly doubles straightened, CRLF kept, empty values, no change means same bytes), text variants (replace, remove first and last, stale text rejected), option labels (`id:text` and `order:id:text`, colon and newline rejected), script lines (tokens with escapes, `AddText` argument replaced, `SetOptionColor` added, changed and removed, highlight commands found) the review note (new, merged, `#` script line skipped by the loader), the partial read (`RulesCsv.rows`: only the named rows, line numbers over multi line cells, ids with quotes, last row without a line break, CRLF, no write, mismatched quotes) and the merge (`RulesIndex.pick`: first mod wins, dropped copies, trigger and text pick the path, a replacing mod is read alone, `#` ids; `matches`). With a path it round trips the file, verifies edits to rows spread over it and compares the partial read of every seventh id with the full read; the vanilla `rules.csv` takes about a second per full parse and about 0.1 s for a partial read of 1400 rows.
+It checks the reader (BOM, comment rows, skipped empty lines, doubled quotes, multi line cells, curly quotes, CRLF, first row per id), the writer (only the edited cell changes, missing trailing columns, curly doubles straightened, CRLF kept, empty values, no change means same bytes), text variants (replace, remove first and last, stale text rejected), option labels (`id:text` and `order:id:text`, colon and newline rejected), script lines (tokens with escapes, `AddText` argument replaced, `SetOptionColor` added, changed and removed, highlight commands found) the review note (new, merged, `#` script line skipped by the loader), the partial read (`RulesCsv.rows`: only the named rows, line numbers over multi line cells, ids with quotes, last row without a line break, CRLF, no write, mismatched quotes) the merge (`RulesIndex.pick`: first mod wins, dropped copies, trigger and text pick the path, a replacing mod is read alone, `#` ids; `matches`), row append (`RulesCsv.blank`, `append`: missing last line break, quoting, CRLF, new file, value for a missing column refused) and `RuleFiles.copyBlock` (game row, earlier mod, later mod, replacing mod). With a path it round trips the file, verifies edits to rows spread over it and compares the partial read of every seventh id with the full read; the vanilla `rules.csv` takes about a second per full parse and about 0.1 s for a partial read of 1400 rows.
 
 ## Source owners
 
@@ -72,26 +75,28 @@ Use `rg --files jars/src/dialogueeditor` for the complete inventory.
 
 | File | Owner / connection |
 |---|---|
-| `rules/RulesCsv.java` | Byte exact reader that mirrors the game's loader, `write` (replaces only the edited cells' bytes) and `verify` (re-reads the result and compares every row); `rows` (partial read: walks the bytes with the loader's quote rules and builds cells only for rows whose first cell is a wanted id) and `line` (line of a row in its file). A partial read can't be written. No game types |
+| `rules/RulesCsv.java` | Byte exact reader that mirrors the game's loader, `write` (replaces only the edited cells' bytes) and `verify` (re-reads the result and compares every row); `rows` (partial read: walks the bytes with the loader's quote rules and builds cells only for rows whose first cell is a wanted id) and `line` (line of a row in its file); `blank` (a new file with only the header) and `append` (adds a row at the end and re-reads the result). A partial read can't be written. No game types |
 | `rules/RulesIndex.java` | The game's merge for one row: `pick` returns the copy the game loaded and the copies it dropped, `matches` compares a file row with the loaded rule. No game types |
 | `rules/ScriptTokens.java` | Port of `Misc.tokenize` with token spans, `quote`, `plainOrQuoted`. No game types |
 | `rules/RowEdits.java` | Cell level edits: text variants, option labels, script line arguments, `SetOptionColor` lines, highlight detection, the review note. No game types |
-| `rules/RuleFiles.java` | `files` (per path of the merged `rules` setting: enabled mods in load order, then the game's own copy), `find` (a `Source` per wanted rule: file, line, cells, files with dropped copies), `read` and `write` with `FileChannel`; `write` refuses the game's own files. The game's files are read once per session |
+| `rules/RuleFiles.java` | `files` (per path of the merged `rules` setting: enabled mods in load order, then the game's own copy), `find` (a `Source` per wanted rule: file, line, cells, files with dropped copies), `mods` (mods with a rules file in load order, then the game), `fileOf`, `copyBlock` (why a copy in a target file would not load), `read` and `write` with `FileChannel`; `write` creates a missing file but not a missing folder. The game's files are read once per session and the cache follows `write` |
 
 ### `editor`
 
 | File | Owner / connection |
 |---|---|
 | `editor/EditorHotkey.java` | Ctrl+E while an interaction dialog is open |
-| `editor/EditorPanel.java` | The overlay: builds the entry list from the tracker and the rules files; title with the `?` help icon, step strip with Back, list (kind, preview, source mod), text field, colour buttons, entry strip with Apply, status line, bottom row with Close and Save; reloads on the frame after an option click |
+| `editor/EditorPanel.java` | The overlay: builds the entry list from the tracker and the rules files; title with the `?` help icon, step strip with Back, list (kind, preview, source mod), text field, colour row, entry strip with Apply or Copy to my mod, status line, bottom row with the Edit / Tools toggle, Close and Save; the Tools view holds the Mods tab; shows the vanilla warning once; reloads on the frame after an option click |
 | `editor/Entry.java` | Base of one editable thing: kind, preview, raw text, source mod, read only reason, `state` (mod, file and line, read only, dropped copies, file changed, or the reason in red), `apply`, and `stage`, which runs the change on the cell as loaded before it is queued |
 | `editor/TextEntry.java` | One variant of a rule's text cell; live edit sets the rule's text list and the label |
 | `editor/CommandTextEntry.java` | The argument of an `AddText` or `AddTextSmall` line, all variants; live edit sets the command token and the label |
 | `editor/OptionEntry.java` | An option's label from the options cell or a `SetOptionText` line, and its `SetOptionColor` line |
 | `editor/LiveRules.java` | Changes to the loaded rules: token replacement, label resize, finding a command token through `getCommandClass` / `getCommandParams` |
-| `editor/PendingEdits.java` | Staged cell changes; `save` groups them by file, re-reads each file, applies them in order, adds the review note, writes, and keeps a failed file's edits |
+| `editor/PendingEdits.java` | Staged cell changes and row copies; `save` groups them by file, re-reads each file (or starts a new one for a copy), appends the copies, applies the edits in order, adds the review note, writes, and keeps a failed or locked file's edits. Remembers for the session which rows were copied and from where |
+| `editor/ModLocks.java` | Locked mod ids (and the game), the copy target and the warning flag, read from and written to `saves/common` |
+| `editor/VanillaWarning.java` | The warning popup: `InteractionDialogAPI.showCustomDialog` with one button |
 | `editor/MultilineTextField.java` | Copy of Illustrated.Entities' text field with `$` and `%` allowed |
-| `editor/Ui.java` | Colours, painted panels that run `Runnable` buttons, fitted labels (`line` adds the full text as tooltip when cut), heading, help icon, bordered strip, rule, buttons |
+| `editor/Ui.java` | Colours, painted panels that run `Runnable` buttons, fitted labels (`line` adds the full text as tooltip when cut), heading, help icon, bordered strip, rule, table head, buttons, area toggle, checkbox |
 
 ## Contracts
 
@@ -142,9 +147,17 @@ Read in `com.fs.starfarer.campaign.rules.Rules`, the merged spreadsheet loader i
 - The game resolves its own files against its working directory, the core folder, so `RuleFiles` reads the game's copy at the relative path. When that fails, vanilla rows show as not found.
 - Dev mode reloads the rules only when the game's own copy changes on disk. A mod file edited while the game runs differs from the loaded rules until a restart; the entry strip says so.
 
+### Row copies
+
+- Every mod and the game can be edited until it is locked in the Mods tab. A row of a locked mod or of the locked game gets Copy to my mod instead of Apply. The copy goes to the mod marked "Go here" (`ModLocks.target`); without one the button opens the Mods tab.
+- The merge replaces whole rows, so the copy is the whole row, at the same rules path in the target mod. It loads only when the target mod loads before the row's mod and that mod does not `replace` the path (`RuleFiles.copyBlock`); a copy of a game row always loads. A blocked copy greys the button and gives the reason.
+- A copy is staged like an edit (`PendingEdits.Copy`): until Save the entry shows the row in its new file as "new row" (`Source.copyTo` through `Lookup.replace`), and edits are staged against that file. Save appends the row (`RulesCsv.append`), with `override of <mod> row, copied <game version>` in its notes cell, and refuses when the file already holds the id. A missing file is created with the origin's header; a missing folder is not (the class gate blocks `Files` and `File`), Save says so.
+- The game still runs the row it loaded. The entry says "copy of the <mod> row, loads after a restart" for the rest of the session.
+- Saving a game file changes its timestamp, so in dev mode the game reloads that rules path; rules the tracker holds from before are then stale until the next step.
+
 ### Shared constraints
 
-- The editor writes only files under enabled mods' folders; `RuleFiles.write` refuses a file marked as the game's. Vanilla rows are found and shown with file and line, read only. A row id that no file holds is read only too.
+- The editor writes rules files under enabled mods' folders and the game's own rules files, each unless locked, and nothing else. `VanillaWarning` shows once per install, the first time an open editor lists a vanilla row that is not locked. A row id that no file holds is read only.
 - The live label is resized with `autoSizeToWidth` and the text panel told to lay out again; whether later paragraphs move with it is not checked in game yet.
 - The patches call down and pass the label through, so other mods' redirects on the same calls still run.
 - The dialog impl is also its visual panel: `showFleetInfo`, `showPlanetInfo`, `showImagePortion` and the like add their panel as a child of the dialog, after the editor, and no callback tells the editor. `EditorPanel.keepOnTop` runs each frame in `Root.advance`, checks `getChildrenCopy2` and re-adds the editor when it is not the last child. `bringComponentToTop` is not used because it also raises the dialog within its own parent.

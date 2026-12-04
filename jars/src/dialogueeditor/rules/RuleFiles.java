@@ -8,6 +8,7 @@ import org.json.JSONException;
 import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardOpenOption;
@@ -20,16 +21,19 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.function.UnaryOperator;
 
 // java.nio.file.Files and java.io.File are blocked by the script class loader, FileChannel is not
 public final class RuleFiles {
 
     private static final String RULES_FOLDER = "data/campaign/";
 
-    // the game's own files do not change while it runs
+    // the game's own files change only through write while the game runs
     private static final Map<Path, byte[]> vanillaBytes = new HashMap<>();
 
-    public record RuleFile(Path path, String modName, String relative, boolean vanilla, boolean replaces) {
+    // order is the mod's place in the load order; modId is null and order is last for the game's own files
+    public record RuleFile(Path path, String modName, String relative, boolean vanilla, boolean replaces, String modId, int order) {
 
         public String label() {
             return modName + ": " + relative;
@@ -47,6 +51,7 @@ public final class RuleFiles {
         private final String rowId;
         private final int line;
         private final List<RuleFile> dropped;
+        private final List<String> header = new ArrayList<>();
         private final Map<String, String> cells = new HashMap<>();
 
         private Source(RuleFile file, String rowId, int line, List<RuleFile> dropped) {
@@ -54,6 +59,24 @@ public final class RuleFiles {
             this.rowId = rowId;
             this.line = line;
             this.dropped = dropped;
+        }
+
+        // the row as it will sit in another file once a pending copy is saved; line 0 until then
+        public Source copyTo(RuleFile target, Map<String, String> cells) {
+            List<RuleFile> others = new ArrayList<>(dropped);
+            others.add(0, file);
+            Source copy = new Source(target, rowId, 0, others);
+            copy.header.addAll(header);
+            copy.cells.putAll(cells);
+            return copy;
+        }
+
+        public Map<String, String> cells() {
+            return new HashMap<>(cells);
+        }
+
+        public List<String> header() {
+            return header;
         }
 
         public RuleFile file() {
@@ -86,6 +109,14 @@ public final class RuleFiles {
         }
     }
 
+    public record ModFiles(String id, String name, List<String> files) {
+
+    }
+
+    public record ModList(List<ModFiles> withRules, int without) {
+
+    }
+
     // trigger and text are null when the loaded rule is not known
     public record Wanted(String id, String trigger, List<String> text) {
 
@@ -106,6 +137,14 @@ public final class RuleFiles {
 
         public List<String> errors() {
             return errors;
+        }
+
+        // swaps a source for the one the function returns, when it returns one
+        public void replace(UnaryOperator<Source> change) {
+            for (var entry : sources.entrySet()) {
+                Source changed = change.apply(entry.getValue());
+                if (changed != null) entry.setValue(changed);
+            }
         }
     }
 
@@ -136,6 +175,7 @@ public final class RuleFiles {
             List<RuleFile> dropped = new ArrayList<>();
             for (RulesIndex.Copy other : pick.dropped()) dropped.add(files.get(other.file()));
             Source source = new Source(files.get(copy.file()), rule.id(), copy.csv().line(copy.row()), dropped);
+            source.header.addAll(copy.csv().header());
             for (String column : copy.csv().header()) source.cell(column, copy.cell(column));
             lookup.sources.put(key(rule.id(), rule.trigger()), source);
         }
@@ -146,7 +186,7 @@ public final class RuleFiles {
         return trigger == null ? id : id + "\n" + trigger;
     }
 
-    // per rules path of the merged settings: enabled mods in load order, then the game's own copy, which is never written
+    // per rules path of the merged settings: enabled mods in load order, then the game's own copy
     public static List<RuleFile> files() {
         Set<String> paths = new LinkedHashSet<>();
         try {
@@ -162,12 +202,50 @@ public final class RuleFiles {
         for (String relative : paths) {
             for (ModSpecAPI mod : mods) {
                 result.add(new RuleFile(Paths.get(mod.getPath()).resolve(relative), mod.getName(), relative, false,
-                        mod.getFullOverrides().contains(relative)));
+                        mod.getFullOverrides().contains(relative), mod.getId(), mods.indexOf(mod)));
             }
             // the game runs in its core folder
-            result.add(new RuleFile(Paths.get(relative), "Vanilla", relative, true, false));
+            result.add(new RuleFile(Paths.get(relative), "Vanilla", relative, true, false, null, Integer.MAX_VALUE));
         }
         return result;
+    }
+
+    // a mod's file for a rules path, whether it exists or not; null when the mod is not enabled
+    public static RuleFile fileOf(String modId, String relative) {
+        for (RuleFile file : files()) {
+            if (modId.equals(file.modId()) && file.relative().equals(relative)) return file;
+        }
+        return null;
+    }
+
+    // enabled mods that have a rules file, in load order, then the game itself (id null), and how many mods have none
+    public static ModList mods() {
+        Map<Integer, ModFiles> found = new TreeMap<>();
+        Set<String> all = new HashSet<>();
+        for (RuleFile file : files()) {
+            if (!file.vanilla()) all.add(file.modId());
+            if (exists(file)) found.computeIfAbsent(file.order(), key -> new ModFiles(file.modId(), file.modName(), new ArrayList<>())).files().add(file.shortName());
+        }
+        int mods = 0;
+        for (ModFiles mod : found.values()) {
+            if (mod.id() != null) mods++;
+        }
+        return new ModList(new ArrayList<>(found.values()), all.size() - mods);
+    }
+
+    public static boolean exists(RuleFile file) {
+        try (FileChannel channel = FileChannel.open(file.path(), StandardOpenOption.READ)) {
+            return true;
+        } catch (IOException ex) {
+            return false;
+        }
+    }
+
+    // why a copy of the loaded row in the target file would not load, null when it would
+    public static String copyBlock(RuleFile loaded, RuleFile target) {
+        if (loaded.vanilla()) return null;
+        if (loaded.replaces() && !target.replaces()) return loaded.modName() + " replaces " + loaded.shortName() + ", a copy would not load";
+        return loaded.order() < target.order() ? loaded.modName() + " loads before " + target.modName() + ", a copy would not load" : null;
     }
 
     private static String sortKey(ModSpecAPI mod) {
@@ -195,11 +273,14 @@ public final class RuleFiles {
     }
 
     public static void write(RuleFile file, byte[] bytes) throws IOException {
-        if (file.vanilla()) throw new IOException("the game's own files are never written");
-        try (FileChannel channel = FileChannel.open(file.path(), StandardOpenOption.WRITE, StandardOpenOption.TRUNCATE_EXISTING)) {
+        // creates a missing file but not a missing folder: Files and File are blocked
+        try (FileChannel channel = FileChannel.open(file.path(), StandardOpenOption.WRITE, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING)) {
             ByteBuffer buffer = ByteBuffer.wrap(bytes);
             while (buffer.hasRemaining()) channel.write(buffer);
             channel.force(true);
+            if (file.vanilla()) vanillaBytes.put(file.path(), bytes);
+        } catch (NoSuchFileException ex) {
+            throw new IOException("the mod has no folder for " + file.relative() + ", create it first");
         }
     }
 }
