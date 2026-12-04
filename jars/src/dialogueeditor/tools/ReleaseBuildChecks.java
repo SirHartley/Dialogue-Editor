@@ -12,6 +12,7 @@ public final class ReleaseBuildChecks {
         checkRepoChangelog();
         checkStamping();
         checkFiles();
+        checkGate();
         System.out.println("Release build: " + checks + " checks passed");
     }
 
@@ -61,6 +62,22 @@ public final class ReleaseBuildChecks {
         require(!ReleaseBuild.releaseFile("data/.idea/x.json"), "hidden dirs skipped");
         require(!ReleaseBuild.runtimeClass(ReleaseBuild.MOD + "/tools/ReleaseBuild.class"), "tools left out of jar");
         require(ReleaseBuild.runtimeClass(ReleaseBuild.ENTRY), "runtime classes kept");
+    }
+
+    private static void checkGate() throws Exception {
+        require(ReleaseBuild.gateBlocked("java.io.ByteArrayOutputStream"), "byte array output stream blocked");
+        require(ReleaseBuild.gateBlocked("java.io.File"), "file blocked");
+        require(ReleaseBuild.gateBlocked("java.nio.file.Files"), "nio files blocked");
+        require(ReleaseBuild.gateBlocked("java.lang.reflect.Field"), "reflection blocked");
+        require(!ReleaseBuild.gateBlocked("java.io.IOException"), "io exception allowed");
+        require(!ReleaseBuild.gateBlocked("java.nio.file.Path"), "path allowed");
+        require(!ReleaseBuild.gateBlocked("java.nio.channels.FileChannel"), "file channel allowed");
+        require(!ReleaseBuild.gateBlocked("java.lang.reflect.Type"), "reflect type allowed");
+        try (var input = ReleaseBuild.class.getResourceAsStream("ReleaseBuild.class")) {
+            require(input != null, "builder class readable");
+            var names = ReleaseBuild.referencedNames(input.readAllBytes(), "ReleaseBuild.class");
+            require(names.contains("java.io.File") && names.contains("java.util.jar.JarFile"), "constant pool names read");
+        }
     }
 
     private static void fails(Runnable action, String message) {

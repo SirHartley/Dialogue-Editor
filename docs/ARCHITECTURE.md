@@ -25,6 +25,7 @@ Technical routing for the current implementation, checked against game `0.98.5a-
 | Shown paragraph not updated after Apply, or paragraphs overlap | `editor/LiveRules.relabel` (`LabelAPI.setText`, `autoSizeToWidth`, `TextPanelAPI.updateSize`) |
 | Option colour not shown | `editor/OptionEntry.applyColour` -> `InteractionDialogAPI.setOptionColor`; colour names in [options contract](#options) |
 | Overlay in the wrong place, clicks reach the dialog below | `editor/EditorPanel` constructor (`rightOfTop` of the text panel) and `Root.processInput` -> `editor/Ui.Canvas.keepMouse` |
+| Fleet display or a picture draws over the editor | `editor/EditorPanel.keepOnTop`, see [shared constraints](#shared-constraints) |
 
 ## Registration and lifecycle
 
@@ -32,10 +33,10 @@ Technical routing for the current implementation, checked against game `0.98.5a-
 |---|---|
 | `mod_info.json` | `modPlugin` `dialogueeditor.DialogueEditorModPlugin`; jar `jars/DialogueEditor.jar`; dependencies PatchLib, LazyLib; `utility` because nothing is saved |
 | `DialogueEditorModPlugin.onGameLoad` | Clears `DialogueTracker` and `ConversationHistory` and adds `EditorHotkey` as a transient listener once per load |
-| PatchLib discovery | PatchLib scans the jar for `@Patch` classes: `tracking/RulePickPatch` (every `RuleAPI` class), `tracking/FireBestTextPatch`, `FireAllTextPatch`, `AddTextPatch`, `AddTextSmallPatch` (their vanilla rule commands), `tracking/ConversationPatch` (`RuleBasedInteractionDialogPluginImpl`), `tracking/DialogDismissPatch` (every `InteractionDialogAPI` class); nothing is registered by hand |
+| PatchLib discovery | PatchLib scans the jar for `@Patch` classes: `tracking/RulePickPatch` (every `RuleAPI` class), `tracking/FireBestTextPatch`, `FireAllTextPatch`, `AddTextPatch`, `AddTextSmallPatch` (their vanilla rule commands), `tracking/ConversationPatch` (`RuleBasedInteractionDialogPluginImpl`), `tracking/DialogDismissPatch` (every `InteractionDialogAPI` class), `tracking/MemoryJournalPatch` (every `MemoryAPI` class); nothing is registered by hand |
 | `data/config/version/version_files.csv` | Version Checker entry for `DialogueEditor.version` |
 
-The tracker records while dialogs run, whether or not the editor is open: the last 200 picked rules and the shown paragraphs of the current step (at most 80), each with its text panel. A dialog opening or an option click starts a step and drops the paragraphs before it. `ConversationHistory` keeps the last 50 steps of the open conversation with a memory snapshot each, and drops them when the dialog is dismissed, another dialog starts a step, or a game loads. Ctrl+E reads the mods' rules files, builds the list and adds the overlay to the dialog; Ctrl+E again or Close removes it. Staged edits live in `PendingEdits` until Save, also across dialogs, and are lost when the game closes. Nothing is saved in the save game.
+The tracker records while dialogs run, whether or not the editor is open: the last 200 picked rules and the shown paragraphs of the current step (at most 80), each with its text panel. A dialog opening or an option click starts a step and drops the paragraphs before it. `ConversationHistory` keeps the last 50 steps of the open conversation with the memory keys each step changed, and drops them when the dialog is dismissed, another dialog starts a step, or a game loads. Ctrl+E reads the mods' rules files, builds the list and adds the overlay to the dialog; Ctrl+E again or Close removes it. Staged edits live in `PendingEdits` until Save, also across dialogs, and are lost when the game closes. Nothing is saved in the save game.
 
 ### Build and checks
 
@@ -60,8 +61,9 @@ Use `rg --files jars/src/dialogueeditor` for the complete inventory.
 | `tracking/FireBestTextPatch.java`, `FireAllTextPatch.java` | Redirect around `addParagraph` in the private `addText(ruleId, text)`: pairs the returned label with the last pick of that rule id |
 | `tracking/AddTextPatch.java`, `AddTextSmallPatch.java` | Redirect around `addParagraph` in `execute`: records the label with the command's first token, the raw argument |
 | `tracking/ConversationPatch.java` | On `RuleBasedInteractionDialogPluginImpl`: redirect around `fireBest` in `init` (the opening step), `@Before` `optionSelected` (a click step), `@After` `optionSelected` (records the options shown and tells the editor) |
+| `tracking/MemoryJournalPatch.java` | `@Before` on `set`, `unset`, `expire`, `addRequired`, `removeRequired` and `clear` of every `MemoryAPI` class: passes the key to `ConversationHistory.changing` while a conversation has steps; one static check otherwise |
 | `tracking/DialogDismissPatch.java` | `@After` `dismiss` of every `InteractionDialogAPI` class: drops the history and the editor reference |
-| `tracking/ConversationHistory.java` | Steps of the open conversation: rules plugin, the dialog's plugin then, option text and id, the options shown before the click, active person, memory snapshot; the options shown after the last step; `previous` and `back` |
+| `tracking/ConversationHistory.java` | Steps of the open conversation: rules plugin, the dialog's plugin then, option text and id, the options shown before the click, active person, the keys the step changed as they were before; the options shown after the last step; `previous` and `back` |
 
 ### `rules`
 
@@ -108,9 +110,10 @@ Use `rg --files jars/src/dialogueeditor` for the complete inventory.
 ### Conversation history
 
 - `optionSelected(text, optionData)` prints the clicked label with `dialog.addOptionSelectedText(optionData)`, which needs that option in the panel, then sets `$option` in local memory and fires `DialogOptionSelected`. Back restores the options from before the click (`getSavedOptionList`, `restoreSavedOptions`) and calls `optionSelected` again with the stored text and id.
-- `init` runs `updateMemory` and fires the opening trigger only outside embedded mode, so an embedded plugin has no opening step. Back to the opening clears the options and calls `init`. `ReinitDialog` runs `init` inside a click and records an opening step there.
+- `init` runs `updateMemory` and fires the opening trigger only outside embedded mode, so an embedded plugin has no opening step: in a fleet's comm link the fleet plugin fires `OpenCommLink` on its delegate itself, and the first reply is the earliest step. Back to the opening clears the options and calls `init`. `ReinitDialog` runs `init` inside a click; that opening is part of the click's step, since Back to the click would run `ReinitDialog` again and land on the same step.
 - `FAILSAFE_LEAVE`, `DumpMemory.OPTION_ID`, dev menu options and option data that is not a `String` are not steps.
-- A step snapshots every memory in the plugin's memory map: keys, values, expire and required links. Back removes all links, unsets keys the snapshot lacks, sets each key with its expire, then adds the links. Values are references, so an object changed in place keeps its change; a memory that joined the map later (a person who became active) is not restored.
+- A step journals memory changes instead of copying memory: the first change to a key in any memory while the step is current records the key as it was (present, value, expire, required links). Copying all keys per click took over a second with 20000 global keys, mostly in `getExpire`, which walks the expire list. Back undoes the current step's journal, then the earlier step's: removes the recorded keys' links, unsets the keys that were absent, sets the others with their expire, adds the links. Values are references, so an object changed in place keeps its change.
+- `Memory.unset` (vanilla's only `MemoryAPI` class, `DoNotObfuscate`) removes a dependent's required links before it unsets the dependent through itself, so a key removed that way comes back from Back without its links.
 - Back also sets the target's active person and calls `notifyActivePersonChanged`. Anything else a script did (cargo, credits, fleets, reputation, the visual panel) stays.
 - The rules plugin is not always the dialog's plugin: `FleetInteractionDialogPluginImpl` runs a fleet's comm link through an embedded `conversationDelegate` (a new one per comm link), and `PaginatedOptions` and `BarCMD` set themselves as the dialog's plugin during a step. Back refuses when the current and the earlier step ran in different rules plugins, or when the option entries differ from the ones the last step ended with (`getSavedOptionList` keeps the entries; `setOptionText` and `setOptionColor` change them in place). It sets the dialog's plugin back to the one the step started with, and for a comm link step sets the static `FleetInteractionDialogPluginImpl.inConversation` again, since cutting the link clears it and the fleet plugin forwards clicks only while it is set.
 - The dialog impl's `dismiss()` (`com.fs.starfarer.ui.newui.Oo0O` on 0.98.5a-RC9) only sets a flag; `dismissAsCancel` calls it.
@@ -121,11 +124,12 @@ Use `rg --files jars/src/dialogueeditor` for the complete inventory.
 - Text cells: trailing whitespace stripped, then split on a line holding only `OR`. Option cells: trimmed, one option per line as `id:text` or `order:id:text`, `#` lines skipped. Script cells: trimmed, one expression per line, empty and `#` lines skipped.
 - A write replaces only the edited cells' bytes, always quoted, with `\r\n` when the file uses it, and straightens curly quotes in new text. It is refused unless the result reads back with the same header, rows, comment flags and cell counts, and only the edited values changed.
 - Every saved row gets `edited ingame - for review - changes: <list>` in its notes cell, merged into an existing note line. Without a notes column the line goes into the script cell behind `# `. A text edit on a row with `SetTextHighlights`, `Highlight`, `HighlightComms` or `SetTextHighlightColors` adds `check highlights`.
-- Files are read and written with `FileChannel`; `java.io.File` and `java.nio.file.Files` are blocked for mod code.
+- Files are read and written with `FileChannel`. The script class loader blocks `java.io` (except a short list of streams and readers), `java.nio.file.File*` and `java.lang.reflect` for mod code, so the writer builds bytes in plain arrays; `ReleaseBuild build` refuses a jar that names a blocked class ([RELEASE.md](RELEASE.md)).
 
 ### Shared constraints
 
 - The editor writes only files under enabled mods' folders. A row id that is not in one of them (vanilla, or added from code) is read only.
 - The live label is resized with `autoSizeToWidth` and the text panel told to lay out again; whether later paragraphs move with it is not checked in game yet.
 - The patches call down and pass the label through, so other mods' redirects on the same calls still run.
+- The dialog impl is also its visual panel: `showFleetInfo`, `showPlanetInfo`, `showImagePortion` and the like add their panel as a child of the dialog, after the editor, and no callback tells the editor. `EditorPanel.keepOnTop` runs each frame in `Root.advance`, checks `getChildrenCopy2` and re-adds the editor when it is not the last child. `bringComponentToTop` is not used because it also raises the dialog within its own parent.
 - After a click the editor is marked stale and reloads in `Root.advance`, which runs after the panel's children advanced, so the body is swapped outside the click.
