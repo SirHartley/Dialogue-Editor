@@ -48,8 +48,6 @@ java -cp "out/release-build-<n>/classes:lib/*" dialogueeditor.tools.RulesCsvChec
 
 It checks the reader (BOM, comment rows, skipped empty lines, doubled quotes, multi line cells, curly quotes, CRLF, first row per id), the writer (only the edited cell changes, missing trailing columns, curly doubles straightened, CRLF kept, empty values, no change means same bytes), text variants (replace, remove first and last, stale text rejected), option labels (`id:text` and `order:id:text`, colon and newline rejected), script lines (tokens with escapes, `AddText` argument replaced, `SetOptionColor` added, changed and removed, highlight commands found) and the review note (new, merged, `#` script line skipped by the loader). With a path it round trips the file and verifies edits to rows spread over it; the vanilla `rules.csv` takes about a second per parse.
 
-`native-smoke/live` holds the in-game smoke checks for the `starsector-native-smoke` skill: `project.sh` (stages the jar `ReleaseBuild build` made) and `check-mod`, a test mod with its own fixture `data/campaign/rules.csv` (a rules conversation and a fleet comm link) and groups `editor` (listing, Back, ReinitDialog, Apply, Save and the review note), `comm` (Back in a fleet comm link and after cutting it), `refuse` (bar and options added from code), `width` (button row and presets at 360 px), `perf` (click cost with 20000 extra global keys), `fleets` (memory hook cost outside dialogs) and `live` (a held game with `DE_MON` log lines and click spots). Save writes only the check mod's copy in the work folder. Background input can't hold Ctrl, so Ctrl+E is not covered.
-
 ## Source owners
 
 Use `rg --files jars/src/dialogueeditor` for the complete inventory.
