@@ -29,6 +29,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 // overlay on the dialog's visual panel; ctrl+e opens and closes it
 public final class EditorPanel {
@@ -76,6 +77,10 @@ public final class EditorPanel {
     private String status = "";
     private Color statusColor = Misc.getGrayColor();
     private boolean stale;
+    private boolean dirty;
+    private boolean applyAsked;
+    private Tokens tokens;
+    private String tokenWarning;
     private boolean tools;
     private String targetId;
     private TooltipMakerAPI modsElement;
@@ -86,6 +91,7 @@ public final class EditorPanel {
             open.close();
             return;
         }
+        RuleFiles.forgetNames();
         open = new EditorPanel(dialog);
     }
 
@@ -146,6 +152,12 @@ public final class EditorPanel {
         public void advance(float amount) {
             keepOnTop();
             if (stale) reload();
+            if (applyAsked) {
+                applyAsked = false;
+                Entry entry = selectedEntry();
+                if (entry != null && !tools && entry.readOnly() == null) apply();
+            }
+            if (dirty) rebuild();
         }
     }
 
@@ -243,6 +255,13 @@ public final class EditorPanel {
         focusGroup = new ArrayList<>();
         Entry entry = selectedEntry();
         field = entry == null ? null : new MultilineTextField(entry.text(), focusGroup);
+        tokens = entry == null ? null : Tokens.of(entry.ruleId, dialog);
+        if (field != null) {
+            field.tokens(tokens, root.getPosition());
+            field.onEdit(this::warnTokens);
+            field.onApply(() -> applyAsked = true);
+        }
+        warnTokens();
         colourField = entry instanceof OptionEntry option ? new MultilineTextField(option.colour() == null ? "" : option.colour(), focusGroup) : null;
     }
 
@@ -255,11 +274,22 @@ public final class EditorPanel {
         statusColor = color;
     }
 
+    // a name nothing knows is named in the status line and blocks nothing; runs per edit, so the panel is only built again when the line changes
+    private void warnTokens() {
+        String warning = field == null ? null : tokens.unknown(field.getText());
+        if (Objects.equals(warning, tokenWarning)) return;
+        if (warning != null && (status.isEmpty() || status.equals(tokenWarning))) setStatus(warning, Misc.getHighlightColor());
+        else if (warning == null && status.equals(tokenWarning)) setStatus("", Ui.gray());
+        tokenWarning = warning;
+        dirty = true;
+    }
+
     private void rebuild() {
         if (listElement != null && listElement.getExternalScroller() != null) listOffset = listElement.getExternalScroller().getYOffset();
         if (modsElement != null && modsElement.getExternalScroller() != null) modsOffset = modsElement.getExternalScroller().getYOffset();
         listElement = null;
         modsElement = null;
+        dirty = false;
         if (body != null) root.removeComponent(body);
         float w = root.getPosition().getWidth();
         float h = root.getPosition().getHeight();
@@ -287,7 +317,7 @@ public final class EditorPanel {
         Ui.tooltip(p, Ui.helpIcon(p, x + iw - Ui.HELP, MARGIN - 1f), 360f, TooltipMakerAPI.TooltipLocation.BELOW, "Dialogue editor", new String[]{
                 "Apply shows an edit in the running game. Save writes all applied edits into their rules files.",
                 "Lock a mod or vanilla against edits in the Mods tab under Tools.",
-                "Ctrl+E closes the editor."});
+                "Ctrl+E closes the editor. Ctrl+Enter applies. Ctrl+Space opens the token list."});
         float y = MARGIN + Ui.HEADING_H + GAP;
         buildStep(p, x, y, iw);
         y += STEP_H + ROW_GAP;
@@ -317,10 +347,11 @@ public final class EditorPanel {
 
         float fieldBottom = entryY - GAP - (entry instanceof OptionEntry ? colourH + GAP : 0f);
         float fieldH = Math.max(COLOUR_FIELD_H, fieldBottom - y);
-        CustomPanelAPI box = p.createCustomPanel(iw, fieldH, field);
-        p.addComponent(box).inTL(x, y);
         if (entry instanceof OptionEntry option) buildColour(p, option, x, y + fieldH + GAP, iw);
         buildEntry(p, entry, x, entryY, iw);
+        // added last: its token list draws over the strips below and takes their clicks
+        CustomPanelAPI box = p.createCustomPanel(iw, fieldH, field);
+        p.addComponent(box).inTL(x, y);
     }
 
     private void buildStep(CustomPanelAPI p, float x, float y, float w) {
@@ -537,7 +568,9 @@ public final class EditorPanel {
         Entry entry = selectedEntry();
         try {
             String warning = entry.apply(field.getText(), dialog);
-            setStatus(warning != null ? warning : "Applied, " + PendingEdits.size() + " unsaved", warning != null ? Misc.getHighlightColor() : Misc.getPositiveHighlightColor());
+            String applied = "Applied, " + PendingEdits.size() + " unsaved";
+            if (warning == null && tokenWarning != null) warning = applied + ". " + tokenWarning;
+            setStatus(warning != null ? warning : applied, warning != null ? Misc.getHighlightColor() : Misc.getPositiveHighlightColor());
         } catch (RowEdits.EditException ex) {
             setStatus(ex.getMessage(), Ui.neg());
         } catch (RuntimeException ex) {

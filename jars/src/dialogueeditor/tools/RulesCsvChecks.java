@@ -2,6 +2,7 @@ package dialogueeditor.tools;
 
 import dialogueeditor.rules.RowEdits;
 import dialogueeditor.rules.RuleFiles;
+import dialogueeditor.rules.RuleNames;
 import dialogueeditor.rules.RulesCsv;
 import dialogueeditor.rules.RulesIndex;
 import dialogueeditor.rules.ScriptTokens;
@@ -35,8 +36,18 @@ public final class RulesCsvChecks {
         checkRows();
         checkIndex();
         checkAppend();
+        checkNames();
         for (String arg : args) checkFile(Path.of(arg));
         System.out.println("Rules csv: " + checks + " checks passed");
+    }
+
+    private static void checkNames() {
+        String file = HEADER + "n1,X,$global.sg_met score:5,$sg_fee = 500 0,\"Pay $500, $playerName. $HeOrShe waits, $sg_fee$global.sg_met.\",\"go:Ask $market.sg_berthFee.\",$ alone $_x $9\n";
+        require(RuleNames.scan(bytes(file)).equals(Set.of("$global.sg_met", "$sg_fee", "$playerName", "$HeOrShe", "$market.sg_berthFee", "$_x")), "names of a file");
+        require(RuleNames.end("$playerName.", 0) == 11, "sentence dot is not part of a name");
+        require(RuleNames.end("$global.sg_met, then", 0) == 14, "memory and key");
+        require(RuleNames.end("a $ b", 2) == 3 && RuleNames.end("$500", 0) == 1, "no name behind the $");
+        require(RuleNames.end("$a.b.", 0) == 4 && RuleNames.end("$a..b", 0) == 2, "dots only between parts");
     }
 
     private static void checkParse() {

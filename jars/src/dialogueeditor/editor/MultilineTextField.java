@@ -6,6 +6,7 @@ import com.fs.starfarer.api.input.InputEventAPI;
 import com.fs.starfarer.api.ui.Fonts;
 import com.fs.starfarer.api.ui.PositionAPI;
 import com.fs.starfarer.api.util.Misc;
+import dialogueeditor.rules.RuleNames;
 import org.lazywizard.lazylib.ui.FontException;
 import org.lazywizard.lazylib.ui.LazyFont;
 import org.lwjgl.BufferUtils;
@@ -24,7 +25,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-// illustrated entities text field, $ and % allowed for rules text
+// illustrated entities text field, $ and % allowed for rules text; with a token index it colours $names and lists them under the caret
 public class MultilineTextField implements CustomUIPanelPlugin {
 
     public static final int MAX_CHARS = 5000;
@@ -39,6 +40,16 @@ public class MultilineTextField implements CustomUIPanelPlugin {
     private static final float LINE_BREAK_WIDTH = 4f;
     private static final int UNDO_LIMIT = 100;
     private static final IntBuffer SCISSOR_BOX = BufferUtils.createIntBuffer(16);
+    private static final float LIST_W = 440f;
+    private static final float LIST_ROW = 20f;
+    private static final float LIST_PAD = 4f;
+    private static final int LIST_ROWS = 7;
+    private static final float LIST_SOURCE_W = 66f;
+    private static final int TEXT = 0;
+    private static final int KNOWN = 1;
+    private static final int UNKNOWN = 2;
+    private static final int GRAY = 3;
+    private static final int TYPED = 4;
 
     private final LazyFont font;
     private final float fontSize;
@@ -47,7 +58,7 @@ public class MultilineTextField implements CustomUIPanelPlugin {
 
     private final StringBuilder text = new StringBuilder();
     private final List<int[]> lines = new ArrayList<>();
-    private final Map<Integer, LazyFont.DrawableString> drawn = new HashMap<>();
+    private final Map<Integer, List<Run>> drawn = new HashMap<>();
     private float layoutWidth = -1f;
 
     private PositionAPI position;
@@ -68,10 +79,28 @@ public class MultilineTextField implements CustomUIPanelPlugin {
     private final Deque<Snapshot> redo = new ArrayDeque<>();
     private boolean wordOpen;
 
-    private Color textColor;
-    private float textAlpha = -1f;
+    private final Color[] tones = new Color[5];
+    private float toneAlpha = -1f;
+
+    private Tokens tokens;
+    private PositionAPI bounds;
+    private Runnable onEdit;
+    private Runnable onApply;
+    private List<Tokens.Span> spans = List.of();
+
+    private boolean listOpen;
+    private int listFrom;
+    private List<Tokens.Match> matches = List.of();
+    private int listPick;
+    private int listTop;
+    private final List<Run> listDrawn = new ArrayList<>();
+    private boolean listStale;
 
     private record Snapshot(String text, int cursor, int anchor) {
+    }
+
+    // one colour stretch of a line; y counts rows in the token list
+    private record Run(float x, int y, LazyFont.DrawableString string, int tone) {
     }
 
     public MultilineTextField(String text, List<MultilineTextField> focusGroup) {
@@ -97,6 +126,22 @@ public class MultilineTextField implements CustomUIPanelPlugin {
         return text.toString();
     }
 
+    // the list stays inside bounds, the panel the field sits in
+    void tokens(Tokens tokens, PositionAPI bounds) {
+        this.tokens = tokens;
+        this.bounds = bounds;
+        layoutWidth = -1f;
+    }
+
+    void onEdit(Runnable onEdit) {
+        this.onEdit = onEdit;
+    }
+
+    // ctrl+enter; runs inside processInput
+    void onApply(Runnable onApply) {
+        this.onApply = onApply;
+    }
+
     public boolean isFocused() {
         return focused;
     }
@@ -119,6 +164,20 @@ public class MultilineTextField implements CustomUIPanelPlugin {
 
         for (InputEventAPI event : events) {
             if (event.isConsumed()) continue;
+
+            if (listShown() && event.isMouseEvent()) {
+                int row = listRow(event.getX(), event.getY());
+                if (row >= 0) {
+                    if (event.isLMBDownEvent()) {
+                        listPick = row;
+                        accept();
+                    } else if (event.isMouseMoveEvent()) listPick = row;
+                    else if (event.isMouseScrollEvent()) scrollList(event.getEventValue() > 0 ? -1 : 1);
+                    event.consume();
+                    continue;
+                }
+                if (event.isLMBDownEvent()) closeList();
+            }
 
             if (draggingThumb && event.isMouseMoveEvent()) {
                 dragThumb(event.getY());
@@ -190,6 +249,7 @@ public class MultilineTextField implements CustomUIPanelPlugin {
     private void focus() {
         blink = 0f;
         if (focused) return;
+        listOpen = false;
         for (MultilineTextField other : focusGroup) other.focused = false;
         focused = true;
         Global.getSoundPlayer().playUISound("ui_typer_buzz", 1f, 1f);
@@ -224,7 +284,32 @@ public class MultilineTextField implements CustomUIPanelPlugin {
         boolean shift = event.isShiftDown();
         // altgr reports ctrl and alt, so only plain ctrl counts as a shortcut
         boolean ctrl = event.isCtrlDown() && !event.isAltDown();
+        boolean enter = key == Keyboard.KEY_RETURN || key == Keyboard.KEY_NUMPADENTER;
 
+        if (ctrl && enter) {
+            closeList();
+            if (onApply != null) onApply.run();
+            return;
+        }
+        if (ctrl && key == Keyboard.KEY_SPACE) {
+            int from = tokenStart();
+            showList(from < 0 ? cursor : from);
+            return;
+        }
+        if (listShown()) {
+            if (key == Keyboard.KEY_UP || key == Keyboard.KEY_DOWN) {
+                listPick = Math.max(0, Math.min(matches.size() - 1, listPick + (key == Keyboard.KEY_UP ? -1 : 1)));
+                scrollList(0);
+                return;
+            }
+            if (key == Keyboard.KEY_ESCAPE) {
+                closeList();
+                return;
+            }
+            if ((enter || key == Keyboard.KEY_TAB) && accept()) return;
+        }
+
+        boolean typedName = false;
         switch (key) {
             case Keyboard.KEY_ESCAPE -> {
                 focused = false;
@@ -259,10 +344,90 @@ public class MultilineTextField implements CustomUIPanelPlugin {
                 if (ctrl) shortcut(key, shift);
                 else if (event.getEventChar() != 0) {
                     String typed = clean(String.valueOf(event.getEventChar()));
-                    if (!typed.isEmpty()) replace(selectionStart(), selectionEnd(), typed, !Character.isWhitespace(typed.charAt(0)));
+                    if (!typed.isEmpty()) {
+                        replace(selectionStart(), selectionEnd(), typed, !Character.isWhitespace(typed.charAt(0)));
+                        typedName = typed.charAt(0) == '$' || typed.charAt(0) == '.' || RuleNames.part(typed.charAt(0));
+                    }
                 }
             }
         }
+        refreshList(typedName);
+    }
+
+    // the $ of the name the caret stands in or right behind, -1 when there is none or a number follows the $
+    private int tokenStart() {
+        int i = cursor;
+        while (i > 0 && (RuleNames.part(text.charAt(i - 1)) || text.charAt(i - 1) == '.')) i--;
+        if (i == 0 || text.charAt(i - 1) != '$') return -1;
+        return i < cursor && (Character.isDigit(text.charAt(i)) || text.charAt(i) == '.') ? -1 : i - 1;
+    }
+
+    // typing a name opens the list; other keys only keep it open while the caret stays in the name
+    private void refreshList(boolean mayOpen) {
+        int from = tokens == null || !focused || hasSelection() || !(listOpen || mayOpen) ? -1 : tokenStart();
+        if (from < 0) closeList();
+        else showList(from);
+    }
+
+    private void showList(int from) {
+        if (tokens == null) return;
+        matches = tokens.match(from < cursor ? text.substring(from + 1, cursor) : "");
+        listOpen = !matches.isEmpty();
+        listFrom = from;
+        listPick = 0;
+        listTop = 0;
+        listStale = true;
+    }
+
+    private void closeList() {
+        listOpen = false;
+    }
+
+    private boolean listShown() {
+        return listOpen && focused && position != null;
+    }
+
+    // false when the pick is what stands there already, so enter still breaks the line
+    private boolean accept() {
+        String name = matches.get(listPick).token().name();
+        int end = Math.max(cursor, listFrom < cursor ? RuleNames.end(text, listFrom) : cursor);
+        int from = listFrom;
+        closeList();
+        if (text.substring(from, end).equals(name)) {
+            if (cursor == end) return false;
+            moveTo(end, false);
+            return true;
+        }
+        replace(from, end, name, false);
+        return true;
+    }
+
+    private void scrollList(int rows) {
+        int shown = Math.min(LIST_ROWS, matches.size());
+        listTop = Math.max(0, Math.min(matches.size() - shown, listTop + rows));
+        if (rows == 0) listTop = Math.max(listPick - shown + 1, Math.min(listPick, listTop));
+        else listPick = Math.max(listTop, Math.min(listTop + shown - 1, listPick));
+        listStale = true;
+    }
+
+    // x, top, width and height of the list: under the $ it completes, above the line when there is no room below
+    private float[] listBox() {
+        int line = lineOf(listFrom);
+        float h = Math.min(LIST_ROWS, matches.size()) * LIST_ROW + 2f * LIST_PAD;
+        float left = bounds.getX() + 4f;
+        float w = Math.min(LIST_W, bounds.getWidth() - 8f);
+        float x = Math.max(left, Math.min(textLeft() + width(lines.get(line)[0], listFrom), left + bounds.getWidth() - 8f - w));
+        float lineTop = Math.min(textTop(), Math.max(textTop() - viewHeight() + lineHeight, textTop() + scroll - line * lineHeight));
+        float top = lineTop - lineHeight - 2f;
+        if (top - h < bounds.getY() + 4f) top = Math.min(bounds.getY() + bounds.getHeight() - 4f, lineTop + 2f + h);
+        return new float[]{(float) Math.floor(x), (float) Math.floor(top), w, h};
+    }
+
+    private int listRow(float x, float y) {
+        float[] box = listBox();
+        if (x < box[0] || x > box[0] + box[2] || y > box[1] || y < box[1] - box[3]) return -1;
+        int row = (int) Math.floor((box[1] - LIST_PAD - y) / LIST_ROW);
+        return Math.max(0, Math.min(Math.min(LIST_ROWS, matches.size()) - 1, row)) + listTop;
     }
 
     private void shortcut(int key, boolean shift) {
@@ -361,6 +526,7 @@ public class MultilineTextField implements CustomUIPanelPlugin {
         blink = 0f;
         showCursor();
         Global.getSoundPlayer().playUISound("ui_typer_type", 1f, 1f);
+        if (onEdit != null) onEdit.run();
     }
 
     private void moveTo(int index, boolean extend) {
@@ -462,6 +628,7 @@ public class MultilineTextField implements CustomUIPanelPlugin {
     private void relayout() {
         lines.clear();
         disposeDrawn();
+        spans = tokens == null ? List.of() : tokens.spans(text);
 
         int start = 0;
         while (true) {
@@ -611,11 +778,9 @@ public class MultilineTextField implements CustomUIPanelPlugin {
             for (int i = first; i <= last; i++) drawSelection(i, highlight, alphaMult);
         }
 
-        Color color = textColor(alphaMult);
+        tones(alphaMult);
         for (int i = first; i <= last; i++) {
-            LazyFont.DrawableString line = drawn(i);
-            line.setBaseColor(color);
-            line.draw(textLeft(), textTop() + scroll - i * lineHeight - 1f);
+            for (Run run : drawn(i)) draw(run, textLeft(), textTop() + scroll - i * lineHeight - 1f);
         }
 
         if (focused && blink < BLINK_TIME) {
@@ -631,6 +796,75 @@ public class MultilineTextField implements CustomUIPanelPlugin {
             drawQuad(barX(), y + PAD, BAR_WIDTH, viewHeight(), Misc.getDarkPlayerColor(), alphaMult);
             drawQuad(barX(), thumbTop() - thumbHeight(), BAR_WIDTH, thumbHeight(), Misc.getBasePlayerColor(), alphaMult);
         }
+
+        if (listShown()) drawList(alphaMult);
+    }
+
+    // drawn by hand over the panels below the field: black box, the game tooltip's side brackets, one row per name
+    private void drawList(float alphaMult) {
+        float[] box = listBox();
+        float x = box[0], top = box[1], w = box[2], h = box[3];
+        drawQuad(x, top - h, w, h, Color.BLACK, alphaMult);
+        Color border = Misc.getBasePlayerColor();
+        drawQuad(x, top - h, 1f, h, border, alphaMult);
+        drawQuad(x + w - 1f, top - h, 1f, h, border, alphaMult);
+        for (float edge : new float[]{top - 1f, top - h}) {
+            drawQuad(x, edge, 6f, 1f, border, alphaMult);
+            drawQuad(x + w - 6f, edge, 6f, 1f, border, alphaMult);
+        }
+        if (listPick >= listTop && listPick < listTop + LIST_ROWS) {
+            drawQuad(x + 1f, top - LIST_PAD - (listPick - listTop + 1) * LIST_ROW, w - 2f, LIST_ROW, Misc.getDarkPlayerColor(), alphaMult);
+        }
+
+        if (listStale) buildList(w);
+        float textTop = top - LIST_PAD - (float) Math.floor((LIST_ROW - lineHeight) / 2f) - 1f;
+        for (Run run : listDrawn) draw(run, x, textTop - run.y() * LIST_ROW);
+    }
+
+    // columns: name with the typed letters marked, value, source right aligned
+    private void buildList(float w) {
+        listStale = false;
+        for (Run run : listDrawn) run.string().dispose();
+        listDrawn.clear();
+        float rest = w - 16f - LIST_SOURCE_W - 12f;
+        float nameW = Math.round(rest * 0.57f);
+        float valueW = rest - nameW;
+        int shown = Math.min(LIST_ROWS, matches.size() - listTop);
+        for (int row = 0; row < shown; row++) {
+            Tokens.Match match = matches.get(listTop + row);
+            Tokens.Token token = match.token();
+            String name = fit(token.name(), nameW);
+            int whole = name.equals(token.name()) ? name.length() : name.length() - 3;
+            int from = 0;
+            for (int i = 1; i <= name.length(); i++) {
+                boolean hit = from < whole && match.hit()[from];
+                if (i < name.length() && (i < whole && match.hit()[i]) == hit) continue;
+                listDrawn.add(run(8f + font.calcWidth(name.substring(0, from), fontSize), row, name.substring(from, i), hit ? TYPED : TEXT));
+                from = i;
+            }
+            String value = fit(token.value() == null ? "not set here" : token.value().replace('\n', ' '), valueW);
+            listDrawn.add(run(8f + nameW + 6f, row, value, GRAY));
+            String source = fit(token.source(), LIST_SOURCE_W);
+            listDrawn.add(run(w - 8f - font.calcWidth(source, fontSize), row, source, GRAY));
+        }
+    }
+
+    private String fit(String s, float w) {
+        if (font.calcWidth(s, fontSize) <= w) return s;
+        int length = s.length();
+        while (length > 0 && font.calcWidth(s.substring(0, length) + "...", fontSize) > w) length--;
+        return s.substring(0, length) + "...";
+    }
+
+    private Run run(float x, int y, String s, int tone) {
+        LazyFont.DrawableString string = font.createText(s, Color.WHITE, fontSize);
+        string.setAnchor(LazyFont.TextAnchor.TOP_LEFT);
+        return new Run((float) Math.floor(x), y, string, tone);
+    }
+
+    private void draw(Run run, float x, float y) {
+        run.string().setBaseColor(tones[run.tone()]);
+        run.string().draw(x + run.x(), y);
     }
 
     // a selection that runs on past the line end gets a little extra width, so selected line breaks show
@@ -677,28 +911,42 @@ public class MultilineTextField implements CustomUIPanelPlugin {
         else GL11.glDisable(GL11.GL_SCISSOR_TEST);
     }
 
-    private LazyFont.DrawableString drawn(int line) {
-        LazyFont.DrawableString string = drawn.get(line);
-        if (string == null) {
-            int[] range = lines.get(line);
-            string = font.createText(text.substring(range[0], range[1]), textColor, fontSize);
-            string.setAnchor(LazyFont.TextAnchor.TOP_LEFT);
-            drawn.put(line, string);
+    // a line is one run per colour stretch; lazyfont's own substring colours are off by one glyph in the first line
+    private List<Run> drawn(int line) {
+        List<Run> runs = drawn.get(line);
+        if (runs != null) return runs;
+        runs = new ArrayList<>();
+        int start = lines.get(line)[0];
+        int end = lines.get(line)[1];
+        int from = start;
+        for (Tokens.Span span : spans) {
+            if (span.end() <= from || span.start() >= end) continue;
+            int spanStart = Math.max(from, span.start());
+            int spanEnd = Math.min(end, span.end());
+            if (spanStart > from) runs.add(run(width(start, from), 0, text.substring(from, spanStart), TEXT));
+            runs.add(run(width(start, spanStart), 0, text.substring(spanStart, spanEnd), span.known() ? KNOWN : UNKNOWN));
+            from = spanEnd;
         }
-        return string;
+        if (from < end) runs.add(run(width(start, from), 0, text.substring(from, end), TEXT));
+        drawn.put(line, runs);
+        return runs;
     }
 
     private void disposeDrawn() {
-        for (LazyFont.DrawableString string : drawn.values()) string.dispose();
+        for (List<Run> runs : drawn.values()) {
+            for (Run run : runs) run.string().dispose();
+        }
         drawn.clear();
     }
 
-    private Color textColor(float alphaMult) {
-        if (textColor == null || alphaMult != textAlpha) {
-            textAlpha = alphaMult;
-            textColor = withAlpha(Misc.getBasePlayerColor(), alphaMult);
-        }
-        return textColor;
+    private void tones(float alphaMult) {
+        if (alphaMult == toneAlpha) return;
+        toneAlpha = alphaMult;
+        tones[TEXT] = withAlpha(Misc.getTextColor(), alphaMult);
+        tones[KNOWN] = withAlpha(Misc.getBasePlayerColor(), alphaMult);
+        tones[UNKNOWN] = withAlpha(Misc.getNegativeHighlightColor(), alphaMult);
+        tones[GRAY] = withAlpha(Misc.getGrayColor(), alphaMult);
+        tones[TYPED] = withAlpha(Misc.getHighlightColor(), alphaMult);
     }
 
     private static Color withAlpha(Color color, float alphaMult) {

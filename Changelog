@@ -14,6 +14,9 @@ Added - Entries show their mod, rules file and line, vanilla rows too
 Added - Vanilla rows can be edited, with a warning the first time
 Added - Mods tab under Tools: lock a mod or vanilla against edits
 Added - Copy to my mod: copies a locked row into your mod as an override
+Added - Token list: typing $ lists tokens and memory keys with their current values
+Added - Unknown $names are marked in the text and named with the closest match
+Added - Ctrl+Enter applies, Ctrl+Space opens the token list
 Added - Overridden rows show the loaded copy and name the copies that did not load
 Added - Back: returns the dialog to the step before the last option click
 Added - Edit rule text, AddText lines, option labels and option colours, shown in the dialog at once
