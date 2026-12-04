@@ -1,8 +1,10 @@
 package dialogueeditor.tracking;
 
 import com.fs.starfarer.api.campaign.InteractionDialogAPI;
+import com.fs.starfarer.api.campaign.InteractionDialogPlugin;
 import com.fs.starfarer.api.campaign.rules.MemoryAPI;
 import com.fs.starfarer.api.characters.PersonAPI;
+import com.fs.starfarer.api.impl.campaign.FleetInteractionDialogPluginImpl;
 import com.fs.starfarer.api.impl.campaign.DevMenuOptions;
 import com.fs.starfarer.api.impl.campaign.RuleBasedInteractionDialogPluginImpl;
 import com.fs.starfarer.api.impl.campaign.rulecmd.DumpMemory;
@@ -21,14 +23,15 @@ public final class ConversationHistory {
 
     private static InteractionDialogAPI dialog;
     private static final List<Step> steps = new ArrayList<>();
+    private static List<?> shownOptions;
 
     private record Slot(String key, Object value, float expire, Set<String> required) {
 
     }
 
-    // optionId is null for the opening trigger; options are the ones shown before the click
-    private record Step(RuleBasedInteractionDialogPluginImpl plugin, String optionText, String optionId, List<?> options,
-                        PersonAPI person, Map<MemoryAPI, List<Slot>> memory) {
+    // optionId is null for the opening trigger; options are the ones shown before the click; host is the dialog's plugin then
+    private record Step(RuleBasedInteractionDialogPluginImpl plugin, InteractionDialogPlugin host, String optionText, String optionId,
+                        List<?> options, PersonAPI person, Map<MemoryAPI, List<Slot>> memory) {
 
     }
 
@@ -38,12 +41,14 @@ public final class ConversationHistory {
     public static void clear() {
         dialog = null;
         steps.clear();
+        shownOptions = null;
     }
 
     static void opened(RuleBasedInteractionDialogPluginImpl plugin, InteractionDialogAPI dialog) {
         follow(dialog);
         DialogueTracker.newStep(dialog.getTextPanel());
-        add(new Step(plugin, null, null, null, dialog.getInteractionTarget().getActivePerson(), snapshot(plugin.getMemoryMap())));
+        add(new Step(plugin, dialog.getPlugin(), null, null, null, dialog.getInteractionTarget().getActivePerson(),
+                snapshot(plugin.getMemoryMap())));
     }
 
     static void clicked(RuleBasedInteractionDialogPluginImpl plugin, InteractionDialogAPI dialog, Object text, Object optionData) {
@@ -51,8 +56,14 @@ public final class ConversationHistory {
                 || id.equals(DumpMemory.OPTION_ID) || DevMenuOptions.isDevOption(optionData)) return;
         follow(dialog);
         DialogueTracker.newStep(dialog.getTextPanel());
-        add(new Step(plugin, text instanceof String label ? label : null, id, dialog.getOptionPanel().getSavedOptionList(),
-                dialog.getInteractionTarget().getActivePerson(), snapshot(plugin.getMemoryMap())));
+        add(new Step(plugin, dialog.getPlugin(), text instanceof String label ? label : null, id,
+                dialog.getOptionPanel().getSavedOptionList(), dialog.getInteractionTarget().getActivePerson(),
+                snapshot(plugin.getMemoryMap())));
+    }
+
+    // the panel keeps its option entries until options are added or cleared; relabels and colours change them in place
+    static void ended(InteractionDialogAPI current) {
+        if (current == dialog) shownOptions = current.getOptionPanel().getSavedOptionList();
     }
 
     static void dismissed(Object closed) {
@@ -82,12 +93,20 @@ public final class ConversationHistory {
     public static void back(InteractionDialogAPI current) {
         if (previous(current) == null) throw new IllegalStateException("No earlier step in this conversation");
         Step step = steps.get(steps.size() - 2);
-        if (current.getPlugin() != step.plugin()) throw new IllegalStateException("The earlier step ran in another dialog plugin");
+        // a fleet's comm link runs the rules plugin inside its own, so the steps' plugins are compared, not dialog.getPlugin
+        if (steps.get(steps.size() - 1).plugin() != step.plugin()) throw new IllegalStateException("The earlier step ran in another rules conversation");
+        if (!sameEntries(current.getOptionPanel().getSavedOptionList(), shownOptions)) {
+            throw new IllegalStateException("The options changed outside the rules since the last click");
+        }
         steps.subList(steps.size() - 2, steps.size()).clear();
         restore(step.memory());
         current.getInteractionTarget().setActivePerson(step.person());
         step.plugin().notifyActivePersonChanged();
         current.getTextPanel().clear();
+        // paged options and bar events swap in their own plugin during a step
+        current.setPlugin(step.host());
+        // the fid only forwards clicks to its comm link delegate while this is set, cutting the link clears it
+        if (step.host() instanceof FleetInteractionDialogPluginImpl && step.host() != step.plugin()) FleetInteractionDialogPluginImpl.inConversation = true;
         if (step.optionId() == null) {
             current.getOptionPanel().clearOptions();
             step.plugin().init(current);
@@ -96,6 +115,15 @@ public final class ConversationHistory {
             current.getOptionPanel().restoreSavedOptions(step.options());
             step.plugin().optionSelected(step.optionText(), step.optionId());
         }
+        ended(current);
+    }
+
+    private static boolean sameEntries(List<?> a, List<?> b) {
+        if (a == null || b == null || a.size() != b.size()) return false;
+        for (int i = 0; i < a.size(); i++) {
+            if (a.get(i) != b.get(i)) return false;
+        }
+        return true;
     }
 
     // values are kept by reference, an object changed in place keeps its change

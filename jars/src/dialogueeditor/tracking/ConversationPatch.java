@@ -29,6 +29,7 @@ public class ConversationPatch {
             ConversationHistory.opened(plugin, dialog);
         }
         context.setResult(context.call());
+        if (context.getArg(0) instanceof InteractionDialogAPI dialog) ConversationHistory.ended(dialog);
     }
 
     @Before(target = @MethodMatch(methodName = "optionSelected", parameterCount = 2))
@@ -41,6 +42,9 @@ public class ConversationPatch {
 
     @After(target = @MethodMatch(methodName = "optionSelected", parameterCount = 2))
     public static void afterClick(AfterContext context) {
-        if (context.getField(DIALOG).get() instanceof InteractionDialogAPI dialog) EditorPanel.stepShown(dialog);
+        if (context.getField(DIALOG).get() instanceof InteractionDialogAPI dialog) {
+            ConversationHistory.ended(dialog);
+            EditorPanel.stepShown(dialog);
+        }
     }
 }
