@@ -43,7 +43,7 @@ public class ConversationPatch {
     @After(target = @MethodMatch(methodName = "optionSelected", parameterCount = 2))
     public static void afterClick(AfterContext context) {
         if (context.getField(DIALOG).get() instanceof InteractionDialogAPI dialog) {
-            ConversationHistory.ended(dialog);
+            ConversationHistory.clickDone(dialog);
             EditorPanel.stepShown(dialog);
         }
     }

@@ -26,6 +26,7 @@ public final class ConversationHistory {
     private static final List<Step> steps = new ArrayList<>();
     private static List<?> shownOptions;
     private static boolean restoring;
+    private static int clicks;
 
     // a key as it was before the step first changed it
     private record Slot(boolean present, Object value, float expire, Set<String> required) {
@@ -45,9 +46,12 @@ public final class ConversationHistory {
         dialog = null;
         steps.clear();
         shownOptions = null;
+        clicks = 0;
     }
 
+    // ReinitDialog runs init inside a click; that opening belongs to the click, or Back would replay the click forever
     static void opened(RuleBasedInteractionDialogPluginImpl plugin, InteractionDialogAPI dialog) {
+        if (clicks > 0 && dialog == ConversationHistory.dialog) return;
         follow(dialog);
         DialogueTracker.newStep(dialog.getTextPanel());
         add(new Step(plugin, dialog.getPlugin(), null, null, null, dialog.getInteractionTarget().getActivePerson(),
@@ -55,13 +59,20 @@ public final class ConversationHistory {
     }
 
     static void clicked(RuleBasedInteractionDialogPluginImpl plugin, InteractionDialogAPI dialog, Object text, Object optionData) {
-        if (!(optionData instanceof String id) || id.equals(RuleBasedInteractionDialogPluginImpl.FAILSAFE_LEAVE)
-                || id.equals(DumpMemory.OPTION_ID) || DevMenuOptions.isDevOption(optionData)) return;
-        follow(dialog);
-        DialogueTracker.newStep(dialog.getTextPanel());
-        add(new Step(plugin, dialog.getPlugin(), text instanceof String label ? label : null, id,
-                dialog.getOptionPanel().getSavedOptionList(), dialog.getInteractionTarget().getActivePerson(),
-                new IdentityHashMap<>()));
+        if (optionData instanceof String id && !id.equals(RuleBasedInteractionDialogPluginImpl.FAILSAFE_LEAVE)
+                && !id.equals(DumpMemory.OPTION_ID) && !DevMenuOptions.isDevOption(optionData)) {
+            follow(dialog);
+            DialogueTracker.newStep(dialog.getTextPanel());
+            add(new Step(plugin, dialog.getPlugin(), text instanceof String label ? label : null, id,
+                    dialog.getOptionPanel().getSavedOptionList(), dialog.getInteractionTarget().getActivePerson(),
+                    new IdentityHashMap<>()));
+        }
+        clicks++;
+    }
+
+    static void clickDone(InteractionDialogAPI current) {
+        clicks = Math.max(0, clicks - 1);
+        ended(current);
     }
 
     // the panel keeps its option entries until options are added or cleared; relabels and colours change them in place
