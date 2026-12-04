@@ -1,6 +1,7 @@
 package dialogueeditor.tools;
 
 import javax.tools.ToolProvider;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.File;
@@ -20,6 +21,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.jar.Attributes;
 import java.util.jar.JarFile;
 import java.util.jar.Manifest;
@@ -63,6 +65,15 @@ public final class ReleaseBuild {
             "graphics", Set.of("png", "jpg", "jpeg"),
             "sounds", Set.of("ogg", "wav"));
     static final Set<String> SKIPPED_DIRS = Set.of("unused", "unedited", "tools", "docs");
+    // the script class loader's list on 0.98.5a-RC9; mod classes may not resolve any other name it matches
+    static final Set<String> GATE_ALLOWED = Set.of("java.io.BufferedInputStream", "java.io.BufferedReader",
+            "java.io.FilterInputStream", "java.io.InputStreamReader", "java.io.Reader", "java.io.Serializable",
+            "java.io.InvalidClassException", "java.io.ObjectStreamException", "java.io.InputStream", "java.io.IOException",
+            "java.io.PrintStream", "java.io.PrintWriter", "java.io.ByteArrayInputStream", "java.io.FilterOutputStream",
+            "java.io.OutputStream", "java.io.Closeable", "java.io.Flushable", "java.io.StringReader", "java.io.FileReader");
+    static final Set<String> GATE_ALLOWED_REFLECT = Set.of("java.lang.reflect.AnnotatedElement",
+            "java.lang.reflect.InvocationTargetException", "java.lang.reflect.Type", "java.lang.reflect.GenericDeclaration");
+    static final Pattern CLASS_NAME = Pattern.compile("(?:java|javax|sun)/[A-Za-z0-9_$/]+");
     static final LocalDateTime ZIP_TIME = LocalDateTime.of(2000, 1, 1, 0, 0);
 
     record Notes(String version, boolean unreleased, String text) {
@@ -245,13 +256,47 @@ public final class ReleaseBuild {
             for (ZipEntry entry : jar.stream().toList()) {
                 if (entry.getName().equals("META-INF/MANIFEST.MF")) continue;
                 require(runtimeClass(entry.getName()), "Development/dependency file in jar: " + entry.getName());
-                try (var input = new DataInputStream(jar.getInputStream(entry))) {
-                    require(input.readInt() == 0xcafebabe, "Invalid class: " + entry.getName());
-                    input.readUnsignedShort();
-                    require(input.readUnsignedShort() == 61, "Class is not Java 17: " + entry.getName());
+                byte[] bytes = jar.getInputStream(entry).readAllBytes();
+                for (String name : referencedNames(bytes, entry.getName())) {
+                    require(!gateBlocked(name), entry.getName() + " uses " + name + ", which the game's script class loader blocks.");
                 }
             }
         }
+    }
+
+    // class and descriptor names from the constant pool; a string literal that looks like one counts too
+    static Set<String> referencedNames(byte[] bytes, String label) throws IOException {
+        Set<String> names = new TreeSet<>();
+        try (var input = new DataInputStream(new ByteArrayInputStream(bytes))) {
+            require(input.readInt() == 0xcafebabe, "Invalid class: " + label);
+            input.readUnsignedShort();
+            require(input.readUnsignedShort() == 61, "Class is not Java 17: " + label);
+            int count = input.readUnsignedShort();
+            for (int i = 1; i < count; i++) {
+                int tag = input.readUnsignedByte();
+                switch (tag) {
+                    case 1 -> {
+                        Matcher matcher = CLASS_NAME.matcher(input.readUTF());
+                        while (matcher.find()) names.add(matcher.group().replace('/', '.'));
+                    }
+                    case 7, 8, 16, 19, 20 -> input.skipBytes(2);
+                    case 15 -> input.skipBytes(3);
+                    case 3, 4, 9, 10, 11, 12, 17, 18 -> input.skipBytes(4);
+                    case 5, 6 -> {
+                        input.skipBytes(8);
+                        i++;
+                    }
+                    default -> throw new IOException("Unknown constant pool tag " + tag + " in " + label);
+                }
+            }
+        }
+        return names;
+    }
+
+    static boolean gateBlocked(String name) {
+        if (name.startsWith("java.io") || name.startsWith("java.nio.file.File")) return !GATE_ALLOWED.contains(name);
+        if (name.startsWith("java.lang.reflect")) return !GATE_ALLOWED_REFLECT.contains(name);
+        return name.startsWith("javax.script") || name.startsWith("java.util.prefs") || name.equals("sun.reflect.misc.MethodUtil");
     }
 
     static List<String> trackedFiles(Path root) throws Exception {

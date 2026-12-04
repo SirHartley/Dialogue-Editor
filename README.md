@@ -39,7 +39,7 @@ Every row Save changes gets a line in its notes cell: `edited ingame - for revie
 - Option labels in the Options cell can't hold a colon; use `SetOptionText` for those.
 - Save checks that the file still holds the text you started from, and that the new file reads back with every other row unchanged. If not, nothing is written for that file.
 - A colour line you add or remove shows at once, but the loaded rule keeps its old script until the game restarts.
-- Back restores rules memory and the active person only. What a script did besides that (cargo, credits, fleets, reputation, the side panel picture) stays. It goes back at most 50 steps, and only while the options are the ones the last click on a rules option showed, so not inside paged option lists or bar events.
+- Back restores rules memory and the active person only. What a script did besides that (cargo, credits, fleets, reputation, the side panel picture) stays. It goes back at most 50 steps, and only while the options are the ones the last click on a rules option showed, so not inside paged option lists or bar events. In a fleet's comm link the first reply is the earliest step; Back does not return to the greeting.
 - Applied edits wait for Save until the game closes, also when you close the editor or the dialog.
 - Opening the editor reads the rules files of every enabled mod that mention a shown rule. With large rules files this can take a second.
 

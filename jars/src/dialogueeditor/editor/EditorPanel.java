@@ -9,6 +9,7 @@ import com.fs.starfarer.api.input.InputEventAPI;
 import com.fs.starfarer.api.ui.Alignment;
 import com.fs.starfarer.api.ui.ButtonAPI;
 import com.fs.starfarer.api.ui.CustomPanelAPI;
+import com.fs.starfarer.api.ui.LabelAPI;
 import com.fs.starfarer.api.ui.PositionAPI;
 import com.fs.starfarer.api.ui.ScrollPanelAPI;
 import com.fs.starfarer.api.ui.TooltipMakerAPI;
@@ -94,6 +95,15 @@ public final class EditorPanel {
         rebuild();
     }
 
+    // the dialog adds fleet info and pictures as its own children, after the editor, and tells no one; the panels iterate a copy of their children
+    private void keepOnTop() {
+        UIPanelAPI host = (UIPanelAPI) dialog;
+        List<UIComponentAPI> children = host.getChildrenCopy2();
+        if (children.isEmpty() || children.get(children.size() - 1) == root) return;
+        host.removeComponent(root);
+        host.addComponent(root).rightOfTop((UIComponentAPI) dialog.getTextPanel(), 10f);
+    }
+
     private void close() {
         ((UIPanelAPI) dialog).removeComponent(root);
         open = null;
@@ -116,6 +126,7 @@ public final class EditorPanel {
         // runs after the children advanced, so the body can be swapped here
         @Override
         public void advance(float amount) {
+            keepOnTop();
             if (stale) reload();
         }
     }
@@ -233,7 +244,8 @@ public final class EditorPanel {
 
         float buttonsY = h - MARGIN - Ui.BUTTON_H;
         float statusY = buttonsY - GAP - LINE_H;
-        Ui.text(p, x, statusY, iw, LINE_H, status, Ui.INS15, statusColor, Alignment.LMID);
+        LabelAPI statusLabel = Ui.text(p, x, statusY, iw, LINE_H, status, Ui.INS15, statusColor, Alignment.LMID);
+        if (!statusLabel.getText().equals(status.replace('\n', ' '))) Ui.tooltip(p, (UIComponentAPI) statusLabel, Math.min(500f, iw), status);
         buildButtons(p, x, buttonsY, iw);
 
         Entry entry = selectedEntry();
@@ -242,7 +254,7 @@ public final class EditorPanel {
         Ui.text(p, x, y, iw, LINE_H, readOnly != null ? readOnly : entry.where(), Ui.INS15, readOnly != null ? Ui.neg() : Ui.gray(), Alignment.LMID);
         y += LINE_H + 4f;
 
-        float colourH = entry instanceof OptionEntry ? GAP + LINE_H + 4f + Ui.BUTTON_H + 4f + COLOUR_FIELD_H : 0f;
+        float colourH = entry instanceof OptionEntry ? GAP + LINE_H + 4f + presetRows(iw) * (Ui.BUTTON_H + 4f) + COLOUR_FIELD_H : 0f;
         float fieldH = Math.max(40f, statusY - GAP - y - colourH);
         CustomPanelAPI box = p.createCustomPanel(iw, fieldH, field);
         p.addComponent(box).inTL(x, y);
@@ -286,14 +298,16 @@ public final class EditorPanel {
                 where == null ? Ui.neg() : Ui.gray(), Alignment.LMID);
         y += LINE_H + 4f;
 
-        float bw = (float) Math.floor((w - 4f * (PRESETS.length - 1)) / PRESETS.length);
+        int rows = presetRows(w);
+        int perRow = (PRESETS.length + rows - 1) / rows;
+        float bw = (float) Math.floor((w - 4f * (perRow - 1)) / perRow);
         for (int i = 0; i < PRESETS.length; i++) {
             String preset = PRESETS[i];
-            String name = preset == null ? "Default" : Character.toUpperCase(preset.charAt(0)) + preset.substring(1);
             Runnable action = where == null ? null : () -> colour(option, preset);
-            Ui.button(p, x + i * (bw + 4f), y, bw, name, presetColor(preset), Ui.dark(), action);
+            Ui.button(p, x + (i % perRow) * (bw + 4f), y + (i / perRow) * (Ui.BUTTON_H + 4f), bw, presetName(preset),
+                    presetColor(preset), Ui.dark(), action);
         }
-        y += Ui.BUTTON_H + 4f;
+        y += rows * (Ui.BUTTON_H + 4f);
 
         float setW = 96f;
         CustomPanelAPI box = p.createCustomPanel(w - setW - 4f, COLOUR_FIELD_H, colourField);
@@ -305,24 +319,54 @@ public final class EditorPanel {
         Ui.button(p, x + w - setW, y + (float) Math.floor((COLOUR_FIELD_H - Ui.BUTTON_H) / 2f), setW, "Set colour", Ui.base(), Ui.dark(), set);
     }
 
+    // one row when every name fits, else two
+    private static int presetRows(float w) {
+        float bw = (float) Math.floor((w - 4f * (PRESETS.length - 1)) / PRESETS.length);
+        for (String preset : PRESETS) {
+            if (Ui.buttonWidth(presetName(preset)) > bw) return 2;
+        }
+        return 1;
+    }
+
+    private static String presetName(String preset) {
+        return preset == null ? "Default" : Character.toUpperCase(preset.charAt(0)) + preset.substring(1);
+    }
+
     private static Color presetColor(String preset) {
         if (preset == null) return Misc.getButtonTextColor();
         return new Misc.Token(preset, Misc.TokenType.LITERAL).getColor(null);
     }
 
+    // apply and save left, back refresh close right; equal widths unless a label needs more
     private void buildButtons(CustomPanelAPI p, float x, float y, float w) {
-        float bw = (float) Math.min(110f, Math.floor((w - 16f) / 5f));
+        int pending = PendingEdits.size();
+        String[] labels = {"Apply", pending == 0 ? "Save" : "Save (" + pending + ")", "Back", "Refresh", "Close"};
+        float[] widths = new float[labels.length];
+        float uniform = (float) Math.min(110f, Math.floor((w - 16f) / 5f));
+        float needed = 0f;
+        boolean fits = true;
+        for (int i = 0; i < labels.length; i++) {
+            widths[i] = Ui.buttonWidth(labels[i]);
+            needed += widths[i];
+            fits &= widths[i] <= uniform;
+        }
+        float spare = w - 16f - needed;
+        for (int i = 0; i < labels.length; i++) {
+            widths[i] = fits || spare < 0f ? uniform : widths[i] + (float) Math.floor(spare / labels.length);
+        }
         Entry entry = selectedEntry();
         Runnable apply = entry == null || entry.readOnly() != null ? null : this::apply;
-        Ui.button(p, x, y, bw, "Apply", Ui.text(), Ui.fill(Ui.GREEN), apply);
-        int pending = PendingEdits.size();
-        Ui.button(p, x + bw + 4f, y, bw, pending == 0 ? "Save" : "Save (" + pending + ")", Ui.text(), Ui.fill(Ui.GREEN), pending == 0 ? null : this::save);
-        Ui.button(p, x + w - 3f * bw - 8f, y, bw, "Back", Ui.base(), Ui.dark(), ConversationHistory.previous(dialog) == null ? null : this::back);
-        Ui.button(p, x + w - 2f * bw - 4f, y, bw, "Refresh", Ui.base(), Ui.dark(), () -> {
+        Ui.button(p, x, y, widths[0], labels[0], Ui.text(), Ui.fill(Ui.GREEN), apply);
+        Ui.button(p, x + widths[0] + 4f, y, widths[1], labels[1], Ui.text(), Ui.fill(Ui.GREEN), pending == 0 ? null : this::save);
+        float right = x + w;
+        Ui.button(p, right - widths[4], y, widths[4], labels[4], Ui.base(), Ui.dark(), this::close);
+        right -= widths[4] + 4f;
+        Ui.button(p, right - widths[3], y, widths[3], labels[3], Ui.base(), Ui.dark(), () -> {
             load();
             rebuild();
         });
-        Ui.button(p, x + w - bw, y, bw, "Close", Ui.base(), Ui.dark(), this::close);
+        right -= widths[3] + 4f;
+        Ui.button(p, right - widths[2], y, widths[2], labels[2], Ui.base(), Ui.dark(), ConversationHistory.previous(dialog) == null ? null : this::back);
     }
 
     private void apply() {

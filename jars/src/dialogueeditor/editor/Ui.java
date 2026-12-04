@@ -4,6 +4,7 @@ import com.fs.starfarer.api.Global;
 import com.fs.starfarer.api.campaign.BaseCustomUIPanelPlugin;
 import com.fs.starfarer.api.input.InputEventAPI;
 import com.fs.starfarer.api.ui.Alignment;
+import com.fs.starfarer.api.ui.BaseTooltipCreator;
 import com.fs.starfarer.api.ui.ButtonAPI;
 import com.fs.starfarer.api.ui.CustomPanelAPI;
 import com.fs.starfarer.api.ui.CutStyle;
@@ -165,6 +166,26 @@ final class Ui {
         float textH = label.computeTextHeight("Ag");
         p.addComponent((UIComponentAPI) label).setSize(w, textH).inTL(x, y + (float) Math.floor((h - textH) / 2f));
         return label;
+    }
+
+    // width a button needs to show its label whole
+    static float buttonWidth(String label) {
+        return (float) Math.ceil(width(label, ORB12) + BUTTON_H / 2f + 4f);
+    }
+
+    // the 1 x 1 element only makes the tooltip and is never added
+    static void tooltip(CustomPanelAPI p, UIComponentAPI target, float w, String text) {
+        p.createUIElement(1f, 1f, false).addTooltipTo(new BaseTooltipCreator() {
+            @Override
+            public float getTooltipWidth(Object tooltipParam) {
+                return w;
+            }
+
+            @Override
+            public void createTooltip(TooltipMakerAPI tooltip, boolean expanded, Object tooltipParam) {
+                tooltip.addPara(text, 0f);
+            }
+        }, target, TooltipMakerAPI.TooltipLocation.ABOVE);
     }
 
     // centred vanilla heading; it draws 10 px wider than the width passed
