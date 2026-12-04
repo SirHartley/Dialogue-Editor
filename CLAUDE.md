@@ -32,6 +32,7 @@ After reading this file, use the task to choose the next document. Read the rele
 | Write or revise player-facing text (editor labels, README, changelog, mod description) | [CHANGELOG.md](docs/CHANGELOG.md#wording) for wording. |
 | Edit a guide or add documentation | [Documentation upkeep](#documentation-upkeep), the owning guide and its inbound links. |
 | Change the build, rebuild the release jar, or prepare a release | [RELEASE.md](docs/RELEASE.md) |
+| Smoke test a change in game, or change the smoke checks | [ARCHITECTURE.md](docs/ARCHITECTURE.md#build-and-checks), then the `starsector-native-smoke` skill. |
 | Any implementation task | [CHANGELOG.md](docs/CHANGELOG.md): add or amend the task's entries in the current unreleased section before merge. |
 
 ### Technical references and conflicts
@@ -51,7 +52,7 @@ After reading this file, use the task to choose the next document. Read the rele
 - The mod stores nothing in saves and is marked `utility` in `mod_info.json`, so it can be added or removed mid-save. Keep it that way; say in the PR if a change would put anything in sector memory.
 - The editor writes only rules files inside enabled mods' folders, never the game's own `data/` folder. Keep it that way.
 - Never put an obfuscated game name in code: not in a matcher, cast, import or reflection lookup. A comment that records one, labelled with the build it was seen on, is fine.
-- Keep all tools and automated checks under `jars/src/dialogueeditor/tools`, in the normal module. Do not add separate test source trees or duplicate platform classes. Tools may read existing constants and types; do not change runtime classes to support them.
+- Keep all tools and automated checks under `jars/src/dialogueeditor/tools`, in the normal module. Do not add separate test source trees or duplicate platform classes. The one exception is `native-smoke/live`, the in-game smoke checks run with the `starsector-native-smoke` skill; they never ship. Tools may read existing constants and types; do not change runtime classes to support them.
 - Prefer listeners and existing callbacks over polling. Before adding or retaining a polling solution, verify against the exact source that no existing callback covers the requirement. Document the missing coverage and keep the scan scope and frequency to what the behavior needs.
 
 ### Validate and merge
