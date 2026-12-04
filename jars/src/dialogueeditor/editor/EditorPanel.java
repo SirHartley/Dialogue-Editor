@@ -51,6 +51,12 @@ public final class EditorPanel {
     private static final float SAVE_W = 96f;
     private static final float SOURCE_W = 110f;
     private static final float MIN_FIELD_H = 40f;
+    private static final float COPY_W = 120f;
+    private static final float SET_W = 56f;
+    private static final float MIN_COLOUR_W = 90f;
+    private static final float TOGGLE_W = 80f;
+    private static final float TAB_W = 112f;
+    private static final float TABLE_ROW_H = 20f;
     private static final float COLOUR_FIELD_H = 28f;
     private static final String[] PRESETS = {null, "highlight", "good", "bad", "gray", "story"};
 
@@ -70,6 +76,10 @@ public final class EditorPanel {
     private String status = "";
     private Color statusColor = Misc.getGrayColor();
     private boolean stale;
+    private boolean tools;
+    private String targetId;
+    private TooltipMakerAPI modsElement;
+    private float modsOffset;
 
     public static void toggle(InteractionDialogAPI dialog) {
         if (open != null && open.dialog == dialog) {
@@ -150,6 +160,7 @@ public final class EditorPanel {
             else wanted.add(new RuleFiles.Wanted(rule.getId(), rule.getTrigger(), rule.getText()));
         }
         RuleFiles.Lookup lookup = RuleFiles.find(wanted);
+        lookup.replace(PendingEdits::copyOf);
         List<String> errors = new ArrayList<>(lookup.errors());
         for (RuleFiles.Source source : lookup.sources()) {
             try {
@@ -158,6 +169,8 @@ public final class EditorPanel {
                 errors.add(source.file().label() + ", row " + source.rowId() + ": " + ex.getMessage());
             }
         }
+
+        targetId = ModLocks.target();
 
         entries = new ArrayList<>(options(rules, lookup));
         for (DialogueTracker.Shown paragraph : shown) {
@@ -168,6 +181,21 @@ public final class EditorPanel {
         for (String error : errors) log.warn(error);
         if (!errors.isEmpty()) setStatus(errors.get(0), Ui.neg());
         select(entries.isEmpty() ? -1 : 0);
+        warnVanilla();
+    }
+
+    // once per install, the first time an open editor lists a vanilla row that can be edited
+    private void warnVanilla() {
+        if (ModLocks.warned() || ModLocks.locked(null)) return;
+        boolean vanilla = false;
+        for (Entry entry : entries) vanilla |= entry.source != null && entry.source.file().vanilla();
+        if (!vanilla) return;
+        ModLocks.setWarned();
+        try {
+            dialog.showCustomDialog(VanillaWarning.W, VanillaWarning.H, new VanillaWarning());
+        } catch (RuntimeException ex) {
+            log.warn("Dialogue editor could not show the vanilla warning", ex);
+        }
     }
 
     private void reload() {
@@ -176,6 +204,13 @@ public final class EditorPanel {
         listElement = null;
         listOffset = 0f;
         rebuild();
+    }
+
+    // reads the files again and keeps the selected entry
+    private void refresh() {
+        int keep = selected;
+        load();
+        select(Math.min(keep, entries.size() - 1));
     }
 
     // rules run oldest first: a rule adds its options, then its script may relabel or colour them
@@ -222,6 +257,9 @@ public final class EditorPanel {
 
     private void rebuild() {
         if (listElement != null && listElement.getExternalScroller() != null) listOffset = listElement.getExternalScroller().getYOffset();
+        if (modsElement != null && modsElement.getExternalScroller() != null) modsOffset = modsElement.getExternalScroller().getYOffset();
+        listElement = null;
+        modsElement = null;
         if (body != null) root.removeComponent(body);
         float w = root.getPosition().getWidth();
         float h = root.getPosition().getHeight();
@@ -229,11 +267,15 @@ public final class EditorPanel {
         build(body, w, h);
         root.addComponent(body).inTL(0f, 0f);
 
-        ScrollPanelAPI scroller = listElement.getExternalScroller();
-        if (scroller != null) {
-            float max = Math.max(0f, listElement.getHeightSoFar() - listElement.getPosition().getHeight());
-            scroller.setYOffset(Math.max(0f, Math.min(max, listOffset)));
-        }
+        restoreScroll(listElement, listOffset);
+        restoreScroll(modsElement, modsOffset);
+    }
+
+    private static void restoreScroll(TooltipMakerAPI element, float offset) {
+        ScrollPanelAPI scroller = element == null ? null : element.getExternalScroller();
+        if (scroller == null) return;
+        float max = Math.max(0f, element.getHeightSoFar() - element.getPosition().getHeight());
+        scroller.setYOffset(Math.max(0f, Math.min(max, offset)));
     }
 
     // title, step strip, list, field, entry strip, status line, bottom row; the field takes what is left
@@ -242,9 +284,10 @@ public final class EditorPanel {
         float iw = w - 2f * MARGIN;
         float bottom = h - MARGIN;
         Ui.heading(p, x, MARGIN, iw - Ui.HELP - 6f, "Dialogue editor");
-        Ui.tooltip(p, Ui.helpIcon(p, x + iw - Ui.HELP, MARGIN - 1f), 360f, TooltipMakerAPI.TooltipLocation.BELOW,
-                "Apply shows an edit in the running game. Save writes all applied edits into the rules files of their mods.",
-                "Ctrl+E closes the editor.");
+        Ui.tooltip(p, Ui.helpIcon(p, x + iw - Ui.HELP, MARGIN - 1f), 360f, TooltipMakerAPI.TooltipLocation.BELOW, "Dialogue editor", new String[]{
+                "Apply shows an edit in the running game. Save writes all applied edits into their rules files.",
+                "Lock a mod or vanilla against edits in the Mods tab under Tools.",
+                "Ctrl+E closes the editor."});
         float y = MARGIN + Ui.HEADING_H + GAP;
         buildStep(p, x, y, iw);
         y += STEP_H + ROW_GAP;
@@ -256,20 +299,24 @@ public final class EditorPanel {
         Ui.line(p, x, statusY, iw, LINE_H, status, statusColor);
         Ui.rule(p, x, ruleY, iw);
         buildButtons(p, x, buttonsY, iw);
+        if (tools) {
+            buildMods(p, x, y + GAP - ROW_GAP, iw, statusY - 6f);
+            return;
+        }
 
-        // the list keeps its height when the colour block shows, so room for the block is always held back
+        // the list keeps its height whatever is selected, so it leaves room for an option's colour rows
         Entry entry = selectedEntry();
-        float colourMax = GAP + LINE_H + 4f + presetRows(iw) * (Ui.BUTTON_H + 4f) + COLOUR_FIELD_H;
-        float colourH = entry instanceof OptionEntry ? colourMax : 0f;
+        float colourH = colourRows(iw) * (COLOUR_FIELD_H + 4f) - 4f;
         float pitch = ROW_H + ROW_GAP;
-        float room = entryY - GAP - y - SECTION - MIN_FIELD_H - colourMax;
-        int rows = Math.max(2, (int) Math.floor(Math.min(h * 0.27f + ROW_GAP, room + ROW_GAP) / pitch));
-        float listH = rows * pitch - ROW_GAP;
+        float room = entryY - GAP - y - SECTION - Math.max(MIN_FIELD_H, COLOUR_FIELD_H + GAP + colourH);
+        int rows = (int) Math.floor(Math.min(h * 0.27f + ROW_GAP, room + ROW_GAP) / pitch);
+        float listH = Math.max(1, rows) * pitch - ROW_GAP;
         buildList(p, x, y, iw, listH);
         y += listH + SECTION;
         if (entry == null) return;
 
-        float fieldH = Math.max(MIN_FIELD_H, entryY - GAP - y - colourH);
+        float fieldBottom = entryY - GAP - (entry instanceof OptionEntry ? colourH + GAP : 0f);
+        float fieldH = Math.max(COLOUR_FIELD_H, fieldBottom - y);
         CustomPanelAPI box = p.createCustomPanel(iw, fieldH, field);
         p.addComponent(box).inTL(x, y);
         if (entry instanceof OptionEntry option) buildColour(p, option, x, y + fieldH + GAP, iw);
@@ -296,14 +343,103 @@ public final class EditorPanel {
                 ConversationHistory.previous(dialog) == null ? null : this::back);
     }
 
-    // the row id over where the row sits; a reason in red replaces the second line when the entry can't be edited
+    // the row id over where the row sits; a reason in red replaces the second line when the entry can't be edited or copied
     private void buildEntry(CustomPanelAPI p, Entry entry, float x, float y, float w) {
         CustomPanelAPI strip = Ui.strip(p, x, y, w, ENTRY_H);
-        float textW = w - 3f * PAD - SMALL_W;
+        boolean copyable = entry.copyable();
+        float buttonW = copyable ? COPY_W : SMALL_W;
+        float buttonX = w - PAD - buttonW;
+        float buttonY = (float) Math.floor((ENTRY_H - Ui.BUTTON_H) / 2f);
+        float textW = w - 3f * PAD - buttonW;
+        RuleFiles.RuleFile target = copyable && targetId != null ? RuleFiles.fileOf(targetId, entry.source.file().relative()) : null;
+        String reason = target == null ? null : RuleFiles.copyBlock(entry.source.file(), target);
         Ui.line(strip, PAD, 6f, textW, LINE_H, entry.ruleId, Ui.text());
-        Ui.line(strip, PAD, 25f, textW, LINE_H, entry.state(), entry.blocked() ? Ui.neg() : Ui.gray());
-        Ui.button(strip, w - PAD - SMALL_W, (float) Math.floor((ENTRY_H - Ui.BUTTON_H) / 2f), SMALL_W, "Apply", Ui.base(), Ui.dark(),
-                entry.readOnly() != null ? null : this::apply);
+        Ui.line(strip, PAD, 25f, textW, LINE_H, reason != null ? reason : entry.state(), reason != null || entry.blocked() ? Ui.neg() : Ui.gray());
+        if (!copyable) {
+            Ui.button(strip, buttonX, buttonY, buttonW, "Apply", Ui.base(), Ui.dark(), entry.readOnly() != null ? null : this::apply);
+            return;
+        }
+        ButtonAPI copy = Ui.button(strip, buttonX, buttonY, buttonW, "Copy to my mod", Ui.base(), Ui.dark(), reason != null ? null : () -> copy(entry, target));
+        if (target != null && reason == null) {
+            Ui.tooltip(strip, copy, 360f, TooltipMakerAPI.TooltipLocation.ABOVE, "Copy to my mod", new String[]{"Copies the whole row into "
+                    + target.modName() + ", " + target.shortName() + ". After a restart the game loads the copy instead of this row."});
+        }
+    }
+
+    // tab bar, table of the enabled mods with rules files in load order and the game; the tick allows edits, Go here marks the copy target
+    private void buildMods(CustomPanelAPI p, float x, float y, float w, float bottom) {
+        Ui.button(p, x, y, TAB_W, "Mods", Ui.bright(), Ui.dark(), CutStyle.TOP, () -> {
+        });
+        y += Ui.BUTTON_H;
+        Ui.rule(p, x, y, w);
+        y += 9f;
+        float rowW = w - 10f;
+        float toggleX = rowW - PAD - TOGGLE_W;
+        float filesW = rowW >= 480f ? 170f : 0f;
+        float filesX = toggleX - PAD - filesW;
+        float nameX = 34f;
+        float nameW = (filesW > 0f ? filesX : toggleX) - PAD - nameX;
+        Ui.head(p, x, y, rowW, new Object[]{"#", PAD, 20f, Alignment.LMID}, new Object[]{"Edits allowed", nameX, nameW, Alignment.LMID},
+                new Object[]{filesW > 0f ? "Rules files" : "", filesX, filesW, Alignment.LMID}, new Object[]{"Copies", toggleX, TOGGLE_W, Alignment.RMID});
+        y += Ui.HEADING_H + ROW_GAP;
+
+        float h = bottom - y;
+        CustomPanelAPI holder = Ui.painted(p, x, y, w, h, null);
+        modsElement = holder.createUIElement(w + Ui.INSET, h, true);
+        RuleFiles.ModList mods = RuleFiles.mods();
+        for (int i = 0; i < mods.withRules().size(); i++) {
+            RuleFiles.ModFiles mod = mods.withRules().get(i);
+            boolean working = !ModLocks.locked(mod.id());
+            CustomPanelAPI row = holder.createCustomPanel(rowW, TABLE_ROW_H,
+                    new Ui.Canvas((pos, alpha) -> Ui.outline(pos.getX(), pos.getY(), pos.getWidth(), pos.getHeight(), Ui.dark(), alpha)));
+            Ui.text(row, PAD, 0f, 20f, TABLE_ROW_H, String.valueOf(i + 1), Ui.INS15, Ui.gray(), Alignment.LMID);
+            Ui.checkbox(row, nameX, 0f, nameW, TABLE_ROW_H, mod.name(), working, () -> {
+                ModLocks.toggle(mod.id());
+                marked(mod.name() + (ModLocks.locked(mod.id()) ? " is locked. Its rows can be copied to another mod." : " can be edited."));
+            });
+            if (filesW > 0f) Ui.text(row, filesX, 0f, filesW, TABLE_ROW_H, String.join(", ", mod.files()), Ui.INS15, Ui.gray(), Alignment.LMID);
+            if (working && mod.id() != null) {
+                Ui.toggle(row, toggleX, 0f, TOGGLE_W, TABLE_ROW_H, "Go here", mod.id().equals(targetId), () -> {
+                    ModLocks.target(mod.id());
+                    marked("Copies go to " + mod.name() + ".");
+                });
+            }
+            modsElement.addCustom(row, i == 0 ? 0f : ROW_GAP);
+        }
+        int without = mods.without();
+        String foot = mods.withRules().isEmpty() ? "No enabled mod has a rules file"
+                : without == 0 ? "" : without == 1 ? "1 more enabled mod has no rules file" : without + " more enabled mods have no rules files";
+        if (!foot.isEmpty()) {
+            CustomPanelAPI row = holder.createCustomPanel(rowW, LINE_H + ROW_GAP, new Ui.Canvas(null));
+            Ui.text(row, PAD, ROW_GAP, rowW - 2f * PAD, LINE_H, foot, Ui.INS15, Ui.gray(), Alignment.LMID);
+            modsElement.addCustom(row, 0f);
+        }
+        holder.addUIElement(modsElement).inTL(-Ui.INSET, 0f);
+    }
+
+    private void marked(String message) {
+        refresh();
+        setStatus(message, Misc.getPositiveHighlightColor());
+        rebuild();
+    }
+
+    private void copy(Entry entry, RuleFiles.RuleFile target) {
+        if (target == null) {
+            tools = true;
+            setStatus("Mark the mod copies go to first: Go here.", Misc.getHighlightColor());
+            rebuild();
+            return;
+        }
+        RuleFiles.Source origin = entry.source;
+        Map<String, String> cells = origin.cells();
+        if (origin.header().contains("notes")) {
+            String note = "override of " + origin.file().modName() + " row, copied " + Global.getSettings().getGameVersion();
+            cells.put("notes", cells.getOrDefault("notes", "").trim().isEmpty() ? note : cells.get("notes").replaceAll("\\s+$", "") + "\n" + note);
+        }
+        PendingEdits.add(new PendingEdits.Copy(origin, target, cells));
+        refresh();
+        setStatus("Copied " + origin.rowId() + " to " + target.modName() + ". Save writes it.", Misc.getPositiveHighlightColor());
+        rebuild();
     }
 
     private void buildList(CustomPanelAPI p, float x, float y, float w, float h) {
@@ -338,41 +474,39 @@ public final class EditorPanel {
         holder.addUIElement(listElement).inTL(-Ui.INSET, 0f);
     }
 
+    // presets, colour field and Set in one row when they fit; else the field and Set get their own row, and narrow panels split the presets
     private void buildColour(CustomPanelAPI p, OptionEntry option, float x, float y, float w) {
-        String where = option.colourWhere();
-        String current = "Colour: " + (option.colour() == null ? "default" : option.colour());
-        String place = where == null ? ", read only" : where.isEmpty() ? "" : "  (" + where + ")";
-        Ui.line(p, x, y, w, LINE_H, current + place, where == null ? Ui.neg() : Ui.gray());
-        y += LINE_H + 4f;
-
-        int rows = presetRows(w);
-        int perRow = (PRESETS.length + rows - 1) / rows;
-        float bw = (float) Math.floor((w - 4f * (perRow - 1)) / perRow);
+        boolean editable = option.colourWhere() != null;
+        int rows = colourRows(w);
+        float rowH = COLOUR_FIELD_H + 4f;
+        float buttonY = (float) Math.floor((COLOUR_FIELD_H - Ui.BUTTON_H) / 2f);
+        int perRow = rows == 3 ? (PRESETS.length + 1) / 2 : PRESETS.length;
+        float equal = (float) Math.floor((w - 4f * (perRow - 1)) / perRow);
+        float px = x;
         for (int i = 0; i < PRESETS.length; i++) {
             String preset = PRESETS[i];
-            Runnable action = where == null ? null : () -> colour(option, preset);
-            Ui.button(p, x + (i % perRow) * (bw + 4f), y + (i / perRow) * (Ui.BUTTON_H + 4f), bw, presetName(preset),
-                    presetColor(preset), Ui.dark(), action);
+            if (rows == 3 && i == perRow) px = x;
+            float bw = rows == 3 ? equal : Ui.buttonWidth(presetName(preset));
+            Ui.button(p, px, y + (rows == 3 ? i / perRow : 0) * rowH + buttonY, bw, presetName(preset), presetColor(preset), Ui.dark(),
+                    editable ? () -> colour(option, preset) : null);
+            px += bw + 4f;
         }
-        y += rows * (Ui.BUTTON_H + 4f);
-
-        float setW = 96f;
-        CustomPanelAPI box = p.createCustomPanel(w - setW - 4f, COLOUR_FIELD_H, colourField);
-        p.addComponent(box).inTL(x, y);
-        Runnable set = where == null ? null : () -> {
+        float fieldX = rows == 1 ? px + 4f : x;
+        float fieldY = y + (rows - 1) * rowH;
+        float fieldW = x + w - fieldX - 4f - SET_W;
+        CustomPanelAPI box = p.createCustomPanel(fieldW, COLOUR_FIELD_H, colourField);
+        p.addComponent(box).inTL(fieldX, fieldY);
+        Ui.button(p, x + w - SET_W, fieldY + buttonY, SET_W, "Set", Ui.base(), Ui.dark(), editable ? () -> {
             String token = colourField.getText().trim();
             colour(option, token.isEmpty() ? null : token);
-        };
-        Ui.button(p, x + w - setW, y + (float) Math.floor((COLOUR_FIELD_H - Ui.BUTTON_H) / 2f), setW, "Set colour", Ui.base(), Ui.dark(), set);
+        } : null);
     }
 
-    // one row when every name fits, else two
-    private static int presetRows(float w) {
-        float bw = (float) Math.floor((w - 4f * (PRESETS.length - 1)) / PRESETS.length);
-        for (String preset : PRESETS) {
-            if (Ui.buttonWidth(presetName(preset)) > bw) return 2;
-        }
-        return 1;
+    private static int colourRows(float w) {
+        float presets = -4f;
+        for (String preset : PRESETS) presets += Ui.buttonWidth(presetName(preset)) + 4f;
+        if (presets + 8f + MIN_COLOUR_W + 4f + SET_W <= w) return 1;
+        return presets <= w ? 2 : 3;
     }
 
     private static String presetName(String preset) {
@@ -390,6 +524,13 @@ public final class EditorPanel {
         Ui.button(p, right - SAVE_W, y, SAVE_W, pending == 0 ? "Save" : "Save (" + pending + ")", Ui.text(), Ui.fill(Ui.GREEN), CutStyle.TL_BR,
                 pending == 0 ? null : this::save);
         Ui.button(p, right - SAVE_W - BUTTON_GAP - SMALL_W, y, SMALL_W, "Close", Ui.base(), Ui.dark(), CutStyle.TL_BR, this::close);
+        Ui.toggle(p, x, y + 1f, TOGGLE_W, Ui.BUTTON_H - 2f, "Edit", !tools, () -> view(false));
+        Ui.toggle(p, x + TOGGLE_W + 5f, y + 1f, TOGGLE_W, Ui.BUTTON_H - 2f, "Tools", tools, () -> view(true));
+    }
+
+    private void view(boolean toolsView) {
+        tools = toolsView;
+        rebuild();
     }
 
     private void apply() {

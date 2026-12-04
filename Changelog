@@ -10,7 +10,10 @@ None
 
 1.0.a - UNRELEASED
 Added - Dialogue editor: Ctrl+E in a dialog opens an editor for the current text and options
-Added - Entries show their mod, rules file and line, vanilla rows too (read only)
+Added - Entries show their mod, rules file and line, vanilla rows too
+Added - Vanilla rows can be edited, with a warning the first time
+Added - Mods tab under Tools: lock a mod or vanilla against edits
+Added - Copy to my mod: copies a locked row into your mod as an override
 Added - Overridden rows show the loaded copy and name the copies that did not load
 Added - Back: returns the dialog to the step before the last option click
 Added - Edit rule text, AddText lines, option labels and option colours, shown in the dialog at once

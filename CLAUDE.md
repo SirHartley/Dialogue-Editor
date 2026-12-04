@@ -1,6 +1,6 @@
 # Dialogue.Editor
 
-Starsector mod (game `0.98.5a`) for mod authors: Ctrl+E in an interaction dialog opens an editor over the side panel that changes rule text, `AddText` lines, option labels and option colours in the running game, and Save writes the edits back into the mod's `rules.csv`. Built on PatchLib, which maps each shown paragraph back to its rule row.
+Starsector mod (game `0.98.5a`) for mod authors: Ctrl+E in an interaction dialog opens an editor over the side panel that changes rule text, `AddText` lines, option labels and option colours in the running game, and Save writes the edits back into the `rules.csv` they came from, a mod's or the game's. Built on PatchLib, which maps each shown paragraph back to its rule row.
 
 ## Required workflow
 
@@ -49,7 +49,7 @@ After reading this file, use the task to choose the next document. Read the rele
 - Work only in the current task checkout. Live game installations and unrelated checkouts are read-only unless the user explicitly asks you to change them.
 - Do not deploy or synchronize after merge unless the user explicitly requests it.
 - The mod stores nothing in saves and is marked `utility` in `mod_info.json`, so it can be added or removed mid-save. Keep it that way; say in the PR if a change would put anything in sector memory.
-- The editor writes only rules files inside enabled mods' folders, never the game's own `data/` folder. Keep it that way.
+- The editor writes rules files inside enabled mods' folders and the game's own rules files, each unless locked in the Mods tab; nothing else. The first vanilla row the editor lists shows a warning once per install. Its settings live in `saves/common`, never in a save.
 - Never put an obfuscated game name in code: not in a matcher, cast, import or reflection lookup. A comment that records one, labelled with the build it was seen on, is fine.
 - Keep all tools and automated checks under `jars/src/dialogueeditor/tools`, in the normal module. Do not add separate test source trees or duplicate platform classes. Tools may read existing constants and types; do not change runtime classes to support them.
 - Prefer listeners and existing callbacks over polling. Before adding or retaining a polling solution, verify against the exact source that no existing callback covers the requirement. Document the missing coverage and keep the scan scope and frequency to what the behavior needs.

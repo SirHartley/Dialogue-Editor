@@ -1,6 +1,7 @@
 package dialogueeditor.tools;
 
 import dialogueeditor.rules.RowEdits;
+import dialogueeditor.rules.RuleFiles;
 import dialogueeditor.rules.RulesCsv;
 import dialogueeditor.rules.RulesIndex;
 import dialogueeditor.rules.ScriptTokens;
@@ -33,6 +34,7 @@ public final class RulesCsvChecks {
         checkReview();
         checkRows();
         checkIndex();
+        checkAppend();
         for (String arg : args) checkFile(Path.of(arg));
         System.out.println("Rules csv: " + checks + " checks passed");
     }
@@ -210,6 +212,35 @@ public final class RulesCsvChecks {
         require(!RulesIndex.matches("X", "One", "X", List.of("Other")), "changed text");
         require(!RulesIndex.matches("X", "One", "Y", List.of("One")), "changed trigger");
         require(RulesIndex.matches("X", "", "X", List.of("")), "empty text");
+    }
+
+    private static void checkAppend() {
+        List<String> header = List.of("id", "trigger", "conditions", "script", "text", "options", "notes");
+        require(string(RulesCsv.blank(header)).equals(HEADER), "new file holds the header");
+        RulesCsv csv = RulesCsv.parse(bytes(HEADER + "a1,X,,,one,,"));
+        byte[] out = csv.append(Map.of("id", "b1", "trigger", "Y", "text", "say \"hi\",\ntwo", "notes", "override of Vanilla row, copied 0.98.5a-RC9"));
+        require(string(out).equals(HEADER + "a1,X,,,one,,\n\"b1\",\"Y\",,,\"say \"\"hi\"\",\ntwo\",,\"override of Vanilla row, copied 0.98.5a-RC9\"\n"), "row added after a missing line break");
+        RulesCsv after = RulesCsv.parse(out);
+        require(after.rows().size() == 2 && after.row("b1").value(4).equals("say \"hi\",\ntwo") && after.line(after.row("b1")) == 3, "added row reads back");
+        RulesCsv crlf = RulesCsv.parse(bytes((HEADER + "a1,X,,,one,,\n").replace("\n", "\r\n")));
+        require(string(crlf.append(Map.of("id", "b1", "text", "t"))).endsWith("a1,X,,,one,,\r\n\"b1\",,,,\"t\",,\r\n"), "crlf file gets a crlf row");
+        RulesCsv empty = RulesCsv.parse(RulesCsv.blank(header));
+        require(RulesCsv.parse(empty.append(Map.of("id", "b1"))).row("b1") != null, "row added to a new file");
+        try {
+            RulesCsv.parse(bytes("id,trigger,text\na1,X,one\n")).append(Map.of("id", "b1", "script", "AddText x"));
+            throw new AssertionError("a value for a missing column must fail");
+        } catch (IllegalStateException expected) {
+            checks++;
+        }
+
+        RuleFiles.RuleFile game = new RuleFiles.RuleFile(Path.of("data/campaign/rules.csv"), "Vanilla", "data/campaign/rules.csv", true, false, null, Integer.MAX_VALUE);
+        RuleFiles.RuleFile first = new RuleFiles.RuleFile(Path.of("a/rules.csv"), "A", "data/campaign/rules.csv", false, false, "a", 0);
+        RuleFiles.RuleFile second = new RuleFiles.RuleFile(Path.of("b/rules.csv"), "B", "data/campaign/rules.csv", false, false, "b", 1);
+        RuleFiles.RuleFile replacing = new RuleFiles.RuleFile(Path.of("b/rules.csv"), "B", "data/campaign/rules.csv", false, true, "b", 1);
+        require(RuleFiles.copyBlock(game, second) == null, "a copy of a game row loads");
+        require(RuleFiles.copyBlock(second, first) == null, "a copy in an earlier mod loads");
+        require("A loads before B, a copy would not load".equals(RuleFiles.copyBlock(first, second)), "a copy in a later mod does not load");
+        require("B replaces rules.csv, a copy would not load".equals(RuleFiles.copyBlock(replacing, first)), "a copy beside a replacing mod does not load");
     }
 
     // every id read alone must give the row and line of the full read

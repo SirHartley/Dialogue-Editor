@@ -4,7 +4,9 @@ A tool for mod authors. Edit dialogue text and options in game, see the change a
 
 Press **Ctrl+E** in any interaction dialog. An editor opens over the side panel with the paragraphs and options of the current step, the text since the last option click. Pick one, change the text, press **Apply**. **Save** writes all applied edits into the rules files.
 
-Each entry names the mod it comes from, and the strip under the text field shows its row id, rules file and line. Mods can ship several rules files and override each other's rows: the editor follows the game's load order, so it shows the copy the game loaded and says when another mod or the game holds a copy that did not load. Vanilla rows are listed with file and line, read only.
+Each entry names the mod it comes from, and the strip under the text field shows its row id, rules file and line. Mods can ship several rules files and override each other's rows: the editor follows the game's load order, so it shows the copy the game loaded and says when another mod or the game holds a copy that did not load. Vanilla rows are listed with file and line.
+
+**Vanilla rows can be edited too.** Save then changes the game's own `rules.csv` of this installation, nothing you can ship. The editor says so once, the first time it lists a vanilla row. Under **Tools**, the **Mods** tab lists the game and every enabled mod with a rules file: untick one to lock it against edits. A locked row gets **Copy to my mod** instead of Apply. It copies the whole row into the mod you marked with **Go here**, where it overrides the original after a restart, and refuses when that mod loads too late for the copy to win.
 
 **Back** returns the dialog to the step before the last option click and runs it again, with its text, options and rules memory, so you can edit text from earlier in the conversation. The history lasts until the dialog closes.
 
@@ -37,7 +39,8 @@ Every row Save changes gets a line in its notes cell: `edited ingame - for revie
 
 ## Limits
 
-- Only rows in an enabled mod's rules files can be saved. Vanilla rows are read only, and text added by code (hub missions, bar events, fleet encounters, descriptions) is not listed.
+- Text added by code (hub missions, bar events, fleet encounters, descriptions) is not listed.
+- Copy to my mod creates a missing rules file in the target mod, but not a missing folder.
 - A rules file you change outside the game while it runs no longer matches what the game loaded. The entry says so, and its text can only be edited again after a restart.
 - Option labels in the Options cell can't hold a colon; use `SetOptionText` for those.
 - Save checks that the file still holds the text you started from, and that the new file reads back with every other row unchanged. If not, nothing is written for that file.

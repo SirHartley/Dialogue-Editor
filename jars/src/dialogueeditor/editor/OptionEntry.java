@@ -101,7 +101,7 @@ final class OptionEntry extends Entry {
     // null when the colour can't be edited, empty when its line sits in the entry's own row
     String colourWhere() {
         RuleFiles.Source target = colourTarget();
-        if (target == null || target.file().vanilla()) return null;
+        if (target == null || ModLocks.locked(target.file().modId())) return null;
         String row = target == source ? "" : "row " + target.rowId() + SEP + where(target);
         String added = colourSource == null ? "new line" : "";
         return row.isEmpty() || added.isEmpty() ? row + added : row + SEP + added;
@@ -115,7 +115,7 @@ final class OptionEntry extends Entry {
     // null resets to the default colour and removes the line
     String applyColour(String token, InteractionDialogAPI dialog) {
         RuleFiles.Source target = colourTarget();
-        if (target == null || target.file().vanilla()) throw error("No row of an enabled mod sets this option");
+        if (target == null || ModLocks.locked(target.file().modId())) throw error("No row that can be edited sets this option");
         Color color = token == null ? Misc.getButtonTextColor() : parse(token, LiveRules.memory(dialog));
         boolean existed = colourSource != null;
         if (existed || token != null) {
