@@ -59,9 +59,9 @@ Use `rg --files jars/src/dialogueeditor` for the complete inventory.
 | `tracking/RulePickPatch.java` | `@After` on `pickText` of every `RuleAPI`: records the rule and the variant it returned |
 | `tracking/FireBestTextPatch.java`, `FireAllTextPatch.java` | Redirect around `addParagraph` in the private `addText(ruleId, text)`: pairs the returned label with the last pick of that rule id |
 | `tracking/AddTextPatch.java`, `AddTextSmallPatch.java` | Redirect around `addParagraph` in `execute`: records the label with the command's first token, the raw argument |
-| `tracking/ConversationPatch.java` | On `RuleBasedInteractionDialogPluginImpl`: redirect around `fireBest` in `init` (the opening step), `@Before` `optionSelected` (a click step), `@After` `optionSelected` (tells the editor) |
+| `tracking/ConversationPatch.java` | On `RuleBasedInteractionDialogPluginImpl`: redirect around `fireBest` in `init` (the opening step), `@Before` `optionSelected` (a click step), `@After` `optionSelected` (records the options shown and tells the editor) |
 | `tracking/DialogDismissPatch.java` | `@After` `dismiss` of every `InteractionDialogAPI` class: drops the history and the editor reference |
-| `tracking/ConversationHistory.java` | Steps of the open conversation: plugin, option text and id, the options shown before the click, active person, memory snapshot; `previous` and `back` |
+| `tracking/ConversationHistory.java` | Steps of the open conversation: rules plugin, the dialog's plugin then, option text and id, the options shown before the click, active person, memory snapshot; the options shown after the last step; `previous` and `back` |
 
 ### `rules`
 
@@ -112,7 +112,7 @@ Use `rg --files jars/src/dialogueeditor` for the complete inventory.
 - `FAILSAFE_LEAVE`, `DumpMemory.OPTION_ID`, dev menu options and option data that is not a `String` are not steps.
 - A step snapshots every memory in the plugin's memory map: keys, values, expire and required links. Back removes all links, unsets keys the snapshot lacks, sets each key with its expire, then adds the links. Values are references, so an object changed in place keeps its change; a memory that joined the map later (a person who became active) is not restored.
 - Back also sets the target's active person and calls `notifyActivePersonChanged`. Anything else a script did (cargo, credits, fleets, reputation, the visual panel) stays.
-- Back refuses when the dialog's plugin is not the one that ran the step.
+- The rules plugin is not always the dialog's plugin: `FleetInteractionDialogPluginImpl` runs a fleet's comm link through an embedded `conversationDelegate` (a new one per comm link), and `PaginatedOptions` and `BarCMD` set themselves as the dialog's plugin during a step. Back refuses when the current and the earlier step ran in different rules plugins, or when the option entries differ from the ones the last step ended with (`getSavedOptionList` keeps the entries; `setOptionText` and `setOptionColor` change them in place). It sets the dialog's plugin back to the one the step started with.
 - The dialog impl's `dismiss()` (`com.fs.starfarer.ui.newui.Oo0O` on 0.98.5a-RC9) only sets a flag; `dismissAsCancel` calls it.
 
 ### rules.csv contracts
