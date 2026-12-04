@@ -17,6 +17,7 @@ import com.fs.starfarer.api.ui.UIPanelAPI;
 import com.fs.starfarer.api.util.Misc;
 import dialogueeditor.rules.RowEdits;
 import dialogueeditor.rules.RuleFiles;
+import dialogueeditor.tracking.ConversationHistory;
 import dialogueeditor.tracking.DialogueTracker;
 import org.apache.log4j.Logger;
 
@@ -72,6 +73,10 @@ public final class EditorPanel {
     // an option click ran its rules; the list follows on the next frame, outside the click
     public static void stepShown(InteractionDialogAPI dialog) {
         if (open != null && open.dialog == dialog) open.stale = true;
+    }
+
+    public static void dialogClosed(Object dialog) {
+        if (open != null && open.dialog == dialog) open = null;
     }
 
     // the dialog impl is a UIPanelAPI and puts its visual panel right of the text panel, 10 px apart
@@ -306,16 +311,18 @@ public final class EditorPanel {
     }
 
     private void buildButtons(CustomPanelAPI p, float x, float y, float w) {
+        float bw = (float) Math.min(110f, Math.floor((w - 16f) / 5f));
         Entry entry = selectedEntry();
         Runnable apply = entry == null || entry.readOnly() != null ? null : this::apply;
-        Ui.button(p, x, y, 96f, "Apply", Ui.text(), Ui.fill(Ui.GREEN), apply);
+        Ui.button(p, x, y, bw, "Apply", Ui.text(), Ui.fill(Ui.GREEN), apply);
         int pending = PendingEdits.size();
-        Ui.button(p, x + 100f, y, 110f, pending == 0 ? "Save" : "Save (" + pending + ")", Ui.text(), Ui.fill(Ui.GREEN), pending == 0 ? null : this::save);
-        Ui.button(p, x + w - 196f, y, 96f, "Refresh", Ui.base(), Ui.dark(), () -> {
+        Ui.button(p, x + bw + 4f, y, bw, pending == 0 ? "Save" : "Save (" + pending + ")", Ui.text(), Ui.fill(Ui.GREEN), pending == 0 ? null : this::save);
+        Ui.button(p, x + w - 3f * bw - 8f, y, bw, "Back", Ui.base(), Ui.dark(), ConversationHistory.previous(dialog) == null ? null : this::back);
+        Ui.button(p, x + w - 2f * bw - 4f, y, bw, "Refresh", Ui.base(), Ui.dark(), () -> {
             load();
             rebuild();
         });
-        Ui.button(p, x + w - 96f, y, 96f, "Close", Ui.base(), Ui.dark(), this::close);
+        Ui.button(p, x + w - bw, y, bw, "Close", Ui.base(), Ui.dark(), this::close);
     }
 
     private void apply() {
@@ -348,6 +355,20 @@ public final class EditorPanel {
             failed(ex);
         }
         rebuild();
+    }
+
+    private void back() {
+        String previous = ConversationHistory.previous(dialog);
+        try {
+            ConversationHistory.back(dialog);
+            setStatus("Back to " + previous, Misc.getPositiveHighlightColor());
+        } catch (IllegalStateException ex) {
+            setStatus(ex.getMessage(), Ui.neg());
+        } catch (RuntimeException ex) {
+            log.error("Dialogue editor failed to go back", ex);
+            setStatus("Error, see starsector.log: " + ex, Ui.neg());
+        }
+        reload();
     }
 
     private void save() {

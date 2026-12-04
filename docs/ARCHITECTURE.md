@@ -16,6 +16,7 @@ Technical routing for the current implementation, checked against game `0.98.5a-
 | Ctrl+E does nothing | `DialogueEditorModPlugin.onGameLoad` -> `editor/EditorHotkey.processCampaignInputPreCore` -> `CampaignUIAPI.getCurrentInteractionDialog` -> `editor/EditorPanel.toggle` |
 | Editor list is empty or misses a paragraph | PatchLib debug menu (Ctrl+P) for the five text patches in `tracking` -> `tracking/DialogueTracker.ruleText` / `commandText` -> [shown text contract](#shown-text) |
 | Editor lists text from before the last option click, or does not follow a click | `tracking/ConversationPatch` -> `tracking/DialogueTracker.newStep` -> `editor/EditorPanel.stepShown` -> `Root.advance` |
+| Back is greyed out or restores the wrong state | `tracking/ConversationHistory.previous` / `back`; [conversation history contract](#conversation-history) |
 | A paragraph shows as read only | `editor/EditorPanel.load` -> `rules/RuleFiles.find` (row not in an enabled mod's rules file) or `editor/TextEntry.readOnly` / `CommandTextEntry.readOnly` |
 | An option is missing from the list | `editor/EditorPanel.options`; only options a recent rule added or relabelled are listed, see [options contract](#options) |
 | Apply shows "no longer matches the file" | The file changed since the editor opened, or the loaded rule differs from the file: `rules/RowEdits.replaceVariant` / `replaceOptionText` / `replaceArg` and `same` |
@@ -30,11 +31,11 @@ Technical routing for the current implementation, checked against game `0.98.5a-
 | Registry / hook | Owners |
 |---|---|
 | `mod_info.json` | `modPlugin` `dialogueeditor.DialogueEditorModPlugin`; jar `jars/DialogueEditor.jar`; dependencies PatchLib, LazyLib; `utility` because nothing is saved |
-| `DialogueEditorModPlugin.onGameLoad` | Clears `DialogueTracker` and adds `EditorHotkey` as a transient listener once per load |
-| PatchLib discovery | PatchLib scans the jar for `@Patch` classes: `tracking/RulePickPatch` (every `RuleAPI` class), `tracking/FireBestTextPatch`, `FireAllTextPatch`, `AddTextPatch`, `AddTextSmallPatch` (their vanilla rule commands), `tracking/ConversationPatch` (`RuleBasedInteractionDialogPluginImpl`); nothing is registered by hand |
+| `DialogueEditorModPlugin.onGameLoad` | Clears `DialogueTracker` and `ConversationHistory` and adds `EditorHotkey` as a transient listener once per load |
+| PatchLib discovery | PatchLib scans the jar for `@Patch` classes: `tracking/RulePickPatch` (every `RuleAPI` class), `tracking/FireBestTextPatch`, `FireAllTextPatch`, `AddTextPatch`, `AddTextSmallPatch` (their vanilla rule commands), `tracking/ConversationPatch` (`RuleBasedInteractionDialogPluginImpl`), `tracking/DialogDismissPatch` (every `InteractionDialogAPI` class); nothing is registered by hand |
 | `data/config/version/version_files.csv` | Version Checker entry for `DialogueEditor.version` |
 
-The tracker records while dialogs run, whether or not the editor is open: the last 200 picked rules and the shown paragraphs of the current step (at most 80), each with its text panel. A dialog opening or an option click starts a step and drops the paragraphs before it. Ctrl+E reads the mods' rules files, builds the list and adds the overlay to the dialog; Ctrl+E again or Close removes it. Staged edits live in `PendingEdits` until Save, also across dialogs, and are lost when the game closes. Nothing is saved in the save game.
+The tracker records while dialogs run, whether or not the editor is open: the last 200 picked rules and the shown paragraphs of the current step (at most 80), each with its text panel. A dialog opening or an option click starts a step and drops the paragraphs before it. `ConversationHistory` keeps the last 50 steps of the open conversation with a memory snapshot each, and drops them when the dialog is dismissed, another dialog starts a step, or a game loads. Ctrl+E reads the mods' rules files, builds the list and adds the overlay to the dialog; Ctrl+E again or Close removes it. Staged edits live in `PendingEdits` until Save, also across dialogs, and are lost when the game closes. Nothing is saved in the save game.
 
 ### Build and checks
 
@@ -59,6 +60,8 @@ Use `rg --files jars/src/dialogueeditor` for the complete inventory.
 | `tracking/FireBestTextPatch.java`, `FireAllTextPatch.java` | Redirect around `addParagraph` in the private `addText(ruleId, text)`: pairs the returned label with the last pick of that rule id |
 | `tracking/AddTextPatch.java`, `AddTextSmallPatch.java` | Redirect around `addParagraph` in `execute`: records the label with the command's first token, the raw argument |
 | `tracking/ConversationPatch.java` | On `RuleBasedInteractionDialogPluginImpl`: redirect around `fireBest` in `init` (the opening step), `@Before` `optionSelected` (a click step), `@After` `optionSelected` (tells the editor) |
+| `tracking/DialogDismissPatch.java` | `@After` `dismiss` of every `InteractionDialogAPI` class: drops the history and the editor reference |
+| `tracking/ConversationHistory.java` | Steps of the open conversation: plugin, option text and id, the options shown before the click, active person, memory snapshot; `previous` and `back` |
 
 ### `rules`
 
@@ -74,7 +77,7 @@ Use `rg --files jars/src/dialogueeditor` for the complete inventory.
 | File | Owner / connection |
 |---|---|
 | `editor/EditorHotkey.java` | Ctrl+E while an interaction dialog is open |
-| `editor/EditorPanel.java` | The overlay: builds the entry list from the tracker and the rules files, the text field, colour buttons, status line, Apply, Save, Refresh and Close; reloads on the frame after an option click |
+| `editor/EditorPanel.java` | The overlay: builds the entry list from the tracker and the rules files, the text field, colour buttons, status line, Apply, Save, Back, Refresh and Close; reloads on the frame after an option click |
 | `editor/Entry.java` | Base of one editable thing: kind, preview, raw text, read only reason, `apply`, and `stage`, which runs the change on the cell as loaded before it is queued |
 | `editor/TextEntry.java` | One variant of a rule's text cell; live edit sets the rule's text list and the label |
 | `editor/CommandTextEntry.java` | The argument of an `AddText` or `AddTextSmall` line, all variants; live edit sets the command token and the label |
@@ -101,6 +104,16 @@ Use `rg --files jars/src/dialogueeditor` for the complete inventory.
 - `SetOptionColor` reads its colour with `Token.getColor`: `r,g,b,a`, `good`, `bad`, `highlight`, `h`, `story`, `gray`, `grey`, a faction id, a settings colour or a `$variable`. Default is `Misc.getButtonTextColor()`.
 - A colour without a `SetOptionColor` line is added to the row that sets the label. Adding or removing a line only shows in the running game through `setOptionColor`; the loaded rule keeps its old script until a restart.
 - Script expressions are an obfuscated class (`com.fs.starfarer.campaign.rules.A` on 0.98.5a-RC9) with public `getCommandClass()` (full class name) and `getCommandParams()` (live token list without the command name). They are called through `MethodHandles` by those names only.
+
+### Conversation history
+
+- `optionSelected(text, optionData)` prints the clicked label with `dialog.addOptionSelectedText(optionData)`, which needs that option in the panel, then sets `$option` in local memory and fires `DialogOptionSelected`. Back restores the options from before the click (`getSavedOptionList`, `restoreSavedOptions`) and calls `optionSelected` again with the stored text and id.
+- `init` runs `updateMemory` and fires the opening trigger only outside embedded mode, so an embedded plugin has no opening step. Back to the opening clears the options and calls `init`. `ReinitDialog` runs `init` inside a click and records an opening step there.
+- `FAILSAFE_LEAVE`, `DumpMemory.OPTION_ID`, dev menu options and option data that is not a `String` are not steps.
+- A step snapshots every memory in the plugin's memory map: keys, values, expire and required links. Back removes all links, unsets keys the snapshot lacks, sets each key with its expire, then adds the links. Values are references, so an object changed in place keeps its change; a memory that joined the map later (a person who became active) is not restored.
+- Back also sets the target's active person and calls `notifyActivePersonChanged`. Anything else a script did (cargo, credits, fleets, reputation, the visual panel) stays.
+- Back refuses when the dialog's plugin is not the one that ran the step.
+- The dialog impl's `dismiss()` (`com.fs.starfarer.ui.newui.Oo0O` on 0.98.5a-RC9) only sets a flag; `dismissAsCancel` calls it.
 
 ### rules.csv contracts
 

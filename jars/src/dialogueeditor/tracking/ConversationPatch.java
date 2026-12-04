@@ -25,13 +25,18 @@ public class ConversationPatch {
             call = @MethodMatch(methodName = "fireBest", parameterCount = 1),
             owner = @ClassMatch(type = RuleBasedInteractionDialogPluginImpl.class))
     public static void opening(MethodCallContext context) {
-        if (context.getArg(0) instanceof InteractionDialogAPI dialog) DialogueTracker.newStep(dialog.getTextPanel());
+        if (context.getSelf() instanceof RuleBasedInteractionDialogPluginImpl plugin && context.getArg(0) instanceof InteractionDialogAPI dialog) {
+            ConversationHistory.opened(plugin, dialog);
+        }
         context.setResult(context.call());
     }
 
     @Before(target = @MethodMatch(methodName = "optionSelected", parameterCount = 2))
     public static void beforeClick(BeforeContext context) {
-        if (context.getField(DIALOG).get() instanceof InteractionDialogAPI dialog) DialogueTracker.newStep(dialog.getTextPanel());
+        if (context.getSelf() instanceof RuleBasedInteractionDialogPluginImpl plugin
+                && context.getField(DIALOG).get() instanceof InteractionDialogAPI dialog) {
+            ConversationHistory.clicked(plugin, dialog, context.getArg(0), context.getArg(1));
+        }
     }
 
     @After(target = @MethodMatch(methodName = "optionSelected", parameterCount = 2))
