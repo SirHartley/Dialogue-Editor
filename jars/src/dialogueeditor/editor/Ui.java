@@ -2,6 +2,7 @@ package dialogueeditor.editor;
 
 import com.fs.starfarer.api.Global;
 import com.fs.starfarer.api.campaign.BaseCustomUIPanelPlugin;
+import com.fs.starfarer.api.graphics.SpriteAPI;
 import com.fs.starfarer.api.input.InputEventAPI;
 import com.fs.starfarer.api.ui.Alignment;
 import com.fs.starfarer.api.ui.BaseTooltipCreator;
@@ -24,6 +25,7 @@ final class Ui {
     static final float INSET = 5f;
     static final float HEADING_H = 18f;
     static final float BUTTON_H = 24f;
+    static final float HELP = 20f;
     static final String INS15 = Fonts.DEFAULT_SMALL;
     static final String ORB12 = Fonts.ORBITRON_12;
     static final Color GREEN = new Color(50, 130, 0);
@@ -174,7 +176,7 @@ final class Ui {
     }
 
     // the 1 x 1 element only makes the tooltip and is never added
-    static void tooltip(CustomPanelAPI p, UIComponentAPI target, float w, String text) {
+    static void tooltip(CustomPanelAPI p, UIComponentAPI target, float w, TooltipMakerAPI.TooltipLocation location, String... paragraphs) {
         p.createUIElement(1f, 1f, false).addTooltipTo(new BaseTooltipCreator() {
             @Override
             public float getTooltipWidth(Object tooltipParam) {
@@ -183,9 +185,43 @@ final class Ui {
 
             @Override
             public void createTooltip(TooltipMakerAPI tooltip, boolean expanded, Object tooltipParam) {
-                tooltip.addPara(text, 0f);
+                for (int i = 0; i < paragraphs.length; i++) tooltip.addPara(paragraphs[i], i == 0 ? 0f : 10f);
             }
-        }, target, TooltipMakerAPI.TooltipLocation.ABOVE);
+        }, target, location);
+    }
+
+    // one fitted line; the full text is the tooltip when it was cut
+    static LabelAPI line(CustomPanelAPI p, float x, float y, float w, float h, String s, Color c) {
+        LabelAPI label = text(p, x, y, w, h, s, INS15, c, Alignment.LMID);
+        if (!label.getText().equals(s.replace('\n', ' '))) tooltip(p, (UIComponentAPI) label, Math.min(500f, w), TooltipMakerAPI.TooltipLocation.ABOVE, s);
+        return label;
+    }
+
+    // black box with a 1 px border; children are placed from its outer edge
+    static CustomPanelAPI strip(CustomPanelAPI parent, float x, float y, float w, float h) {
+        return painted(parent, x, y, w, h, (pos, alpha) -> outline(pos.getX(), pos.getY(), pos.getWidth(), pos.getHeight(), dark(), alpha));
+    }
+
+    static void rule(CustomPanelAPI parent, float x, float y, float w) {
+        painted(parent, x, y, w, 1f, (pos, alpha) -> quad(pos.getX(), pos.getY(), pos.getWidth(), pos.getHeight(), dark(), alpha));
+    }
+
+    // the game's ? icon; the size is read before any setSize
+    static CustomPanelAPI helpIcon(CustomPanelAPI parent, float x, float y) {
+        SpriteAPI sprite = Global.getSettings().getSprite("fleetScreen", "icon_more_info");
+        float sw = sprite.getWidth();
+        float sh = sprite.getHeight();
+        return painted(parent, x, y, HELP, HELP, (pos, alpha) -> {
+            if (sw <= 0f || sh <= 0f) return;
+            float scale = Math.min(HELP / sw, HELP / sh);
+            float dw = Math.round(sw * scale);
+            float dh = Math.round(sh * scale);
+            sprite.setSize(dw, dh);
+            sprite.setColor(base());
+            sprite.setAlphaMult(alpha);
+            sprite.setNormalBlend();
+            sprite.render(Math.round(pos.getX() + (HELP - dw) / 2f), Math.round(pos.getY() + (HELP - dh) / 2f));
+        });
     }
 
     // centred vanilla heading; it draws 10 px wider than the width passed
@@ -197,8 +233,12 @@ final class Ui {
 
     // tooltip elements place their first item 5 px in, so the element is 5 px wider and 5 px further left
     static ButtonAPI button(CustomPanelAPI p, float x, float y, float w, String label, Color fg, Color bg, Runnable action) {
+        return button(p, x, y, w, label, fg, bg, CutStyle.ALL, action);
+    }
+
+    static ButtonAPI button(CustomPanelAPI p, float x, float y, float w, String label, Color fg, Color bg, CutStyle cut, Runnable action) {
         TooltipMakerAPI element = p.createUIElement(w + INSET, BUTTON_H, false);
-        ButtonAPI button = element.addButton(fit(label, ORB12, w - BUTTON_H / 2f), action, fg, bg, Alignment.MID, CutStyle.ALL, w, BUTTON_H, 0f);
+        ButtonAPI button = element.addButton(fit(label, ORB12, w - BUTTON_H / 2f), action, fg, bg, Alignment.MID, cut, w, BUTTON_H, 0f);
         p.addUIElement(element).inTL(x - INSET, y);
         if (action == null) button.setEnabled(false);
         return button;

@@ -114,6 +114,19 @@ public final class ConversationHistory {
         if (steps.size() > STEP_LIMIT) steps.remove(0);
     }
 
+    // steps kept for the dialog, 0 when it has none
+    public static int count(InteractionDialogAPI current) {
+        return current == dialog ? steps.size() : 0;
+    }
+
+    // the option that started the current step, null for the opening
+    public static String stepOption(InteractionDialogAPI current) {
+        if (current != dialog || steps.isEmpty()) return null;
+        Step step = steps.get(steps.size() - 1);
+        if (step.optionId() == null) return null;
+        return step.optionText() != null ? step.optionText() : step.optionId();
+    }
+
     // the step a back would show, null when there is none
     public static String previous(InteractionDialogAPI current) {
         if (current != dialog || steps.size() < 2) return null;

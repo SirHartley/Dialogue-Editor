@@ -4,6 +4,8 @@ A tool for mod authors. Edit dialogue text and options in game, see the change a
 
 Press **Ctrl+E** in any interaction dialog. An editor opens over the side panel with the paragraphs and options of the current step, the text since the last option click. Pick one, change the text, press **Apply**. **Save** writes all applied edits into the rules files.
 
+Each entry names the mod it comes from, and the strip under the text field shows its row id, rules file and line. Mods can ship several rules files and override each other's rows: the editor follows the game's load order, so it shows the copy the game loaded and says when another mod or the game holds a copy that did not load. Vanilla rows are listed with file and line, read only.
+
 **Back** returns the dialog to the step before the last option click and runs it again, with its text, options and rules memory, so you can edit text from earlier in the conversation. The history lasts until the dialog closes.
 
 ## Requirements
@@ -35,13 +37,14 @@ Every row Save changes gets a line in its notes cell: `edited ingame - for revie
 
 ## Limits
 
-- Only rows in an enabled mod's rules files can be saved. Vanilla rows and text added by code (hub missions, bar events, fleet encounters, descriptions) show as read only or not at all.
+- Only rows in an enabled mod's rules files can be saved. Vanilla rows are read only, and text added by code (hub missions, bar events, fleet encounters, descriptions) is not listed.
+- A rules file you change outside the game while it runs no longer matches what the game loaded. The entry says so, and its text can only be edited again after a restart.
 - Option labels in the Options cell can't hold a colon; use `SetOptionText` for those.
 - Save checks that the file still holds the text you started from, and that the new file reads back with every other row unchanged. If not, nothing is written for that file.
 - A colour line you add or remove shows at once, but the loaded rule keeps its old script until the game restarts.
 - Back restores rules memory and the active person only. What a script did besides that (cargo, credits, fleets, reputation, the side panel picture) stays. It goes back at most 50 steps, and only while the options are the ones the last click on a rules option showed, so not inside paged option lists or bar events. In a fleet's comm link the first reply is the earliest step; Back does not return to the greeting.
 - Applied edits wait for Save until the game closes, also when you close the editor or the dialog.
-- Opening the editor reads the rules files of every enabled mod that mention a shown rule. With large rules files this can take a second.
+- Opening the editor, and every option click while it is open, reads the rules files of the enabled mods again. The game's own files are read once.
 
 ## License
 

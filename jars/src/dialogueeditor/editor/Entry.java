@@ -1,12 +1,17 @@
 package dialogueeditor.editor;
 
 import com.fs.starfarer.api.campaign.InteractionDialogAPI;
+import com.fs.starfarer.api.campaign.rules.RuleAPI;
 import dialogueeditor.rules.RowEdits;
 import dialogueeditor.rules.RuleFiles;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.UnaryOperator;
 
 abstract class Entry {
+
+    protected static final String SEP = " \u00b7 ";
 
     protected final String ruleId;
     protected final RuleFiles.Source source;
@@ -25,12 +30,39 @@ abstract class Entry {
     // throws EditException with a reason the player can read; returns a warning when the running game was not updated
     abstract String apply(String text, InteractionDialogAPI dialog);
 
+    // null when the rule dropped out of the recent picks
+    abstract RuleAPI rule();
+
     String readOnly() {
-        return source == null ? "Read only: " + ruleId + " is not in a rules file of an enabled mod (vanilla, or added from code)" : null;
+        if (source == null) return "Not found in a rules file of the game or an enabled mod";
+        return source.file().vanilla() ? "Vanilla rows are read only" : null;
     }
 
-    String where() {
-        return source == null ? ruleId : source.file().label() + ", row " + ruleId;
+    // second line of the entry strip: where the row sits, or the reason it can't be edited
+    String state() {
+        if (blocked()) return readOnly();
+        StringBuilder state = new StringBuilder(where(source));
+        if (source.file().vanilla()) state.append(SEP).append("read only");
+        if (!source.dropped().isEmpty()) {
+            List<String> mods = new ArrayList<>();
+            for (RuleFiles.RuleFile file : source.dropped()) mods.add(file.modName());
+            state.append(SEP).append("also in ").append(String.join(", ", mods)).append(", not loaded");
+        }
+        RuleAPI rule = rule();
+        if (rule != null && !source.matches(rule.getTrigger(), rule.getText())) state.append(SEP).append("file changed since the game loaded it");
+        return state.toString();
+    }
+
+    boolean blocked() {
+        return source == null || !source.file().vanilla() && readOnly() != null;
+    }
+
+    String source() {
+        return source == null ? "" : source.file().modName();
+    }
+
+    protected static String where(RuleFiles.Source source) {
+        return source.file().modName() + SEP + source.file().shortName() + SEP + "line " + source.line();
     }
 
     boolean option() {
