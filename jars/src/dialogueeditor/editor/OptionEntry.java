@@ -44,6 +44,11 @@ final class OptionEntry extends Entry {
     }
 
     @Override
+    RuleAPI rule() {
+        return rule;
+    }
+
+    @Override
     boolean option() {
         return true;
     }
@@ -64,8 +69,8 @@ final class OptionEntry extends Entry {
     }
 
     @Override
-    String where() {
-        return super.where() + (option == null ? ", SetOptionText" : "");
+    String state() {
+        return super.state() + (option == null && !blocked() ? SEP + "SetOptionText" : "");
     }
 
     @Override
@@ -93,10 +98,13 @@ final class OptionEntry extends Entry {
         return colour;
     }
 
+    // null when the colour can't be edited, empty when its line sits in the entry's own row
     String colourWhere() {
         RuleFiles.Source target = colourTarget();
-        if (target == null) return null;
-        return target.file().label() + ", row " + target.rowId() + (colourSource == null ? ", new line" : "");
+        if (target == null || target.file().vanilla()) return null;
+        String row = target == source ? "" : "row " + target.rowId() + SEP + where(target);
+        String added = colourSource == null ? "new line" : "";
+        return row.isEmpty() || added.isEmpty() ? row + added : row + SEP + added;
     }
 
     // a missing SetOptionColor line goes into the row that sets the label
@@ -107,7 +115,7 @@ final class OptionEntry extends Entry {
     // null resets to the default colour and removes the line
     String applyColour(String token, InteractionDialogAPI dialog) {
         RuleFiles.Source target = colourTarget();
-        if (target == null) throw error("Read only: no row of an enabled mod sets this option");
+        if (target == null || target.file().vanilla()) throw error("No row of an enabled mod sets this option");
         Color color = token == null ? Misc.getButtonTextColor() : parse(token, LiveRules.memory(dialog));
         boolean existed = colourSource != null;
         if (existed || token != null) {

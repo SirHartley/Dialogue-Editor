@@ -1,6 +1,7 @@
 package dialogueeditor.editor;
 
 import com.fs.starfarer.api.campaign.InteractionDialogAPI;
+import com.fs.starfarer.api.campaign.rules.RuleAPI;
 import com.fs.starfarer.api.util.Misc;
 import dialogueeditor.rules.RowEdits;
 import dialogueeditor.rules.RuleFiles;
@@ -15,6 +16,11 @@ final class CommandTextEntry extends Entry {
     CommandTextEntry(DialogueTracker.Shown shown, RuleFiles.Source source) {
         super(shown.ruleId(), source);
         this.shown = shown;
+    }
+
+    @Override
+    RuleAPI rule() {
+        return shown.rule();
     }
 
     @Override
@@ -37,7 +43,7 @@ final class CommandTextEntry extends Entry {
         String reason = super.readOnly();
         if (reason != null) return reason;
         return RowEdits.find(source.cell("script"), shown.command(), shown.raw()) == null
-                ? "Read only: no " + shown.command() + " line in the row holds this text" : null;
+                ? "No " + shown.command() + " line in the row holds this text" : null;
     }
 
     @Override

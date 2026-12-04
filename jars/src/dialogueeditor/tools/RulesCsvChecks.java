@@ -2,13 +2,17 @@ package dialogueeditor.tools;
 
 import dialogueeditor.rules.RowEdits;
 import dialogueeditor.rules.RulesCsv;
+import dialogueeditor.rules.RulesIndex;
 import dialogueeditor.rules.ScriptTokens;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 // headless checks for the rules.csv reader and writer; an optional path also round trips a real rules file
 public final class RulesCsvChecks {
@@ -27,6 +31,8 @@ public final class RulesCsvChecks {
         checkOptions();
         checkScript();
         checkReview();
+        checkRows();
+        checkIndex();
         for (String arg : args) checkFile(Path.of(arg));
         System.out.println("Rules csv: " + checks + " checks passed");
     }
@@ -136,6 +142,102 @@ public final class RulesCsvChecks {
         require(RowEdits.script(script).size() == 1, "script comment is skipped by the loader");
     }
 
+    private static void checkRows() {
+        String file = "\ufeff" + HEADER
+                + "# a1,comment\n"
+                + "a1,X,,,\"two\nlines, a2,\",,\n"
+                + "\r\n"
+                + "\"a2\",Y,,,\"say \"\"a3,\"\"\nmore\",,\n"
+                + "a3,Z,,,\u201ccurly, cell\na1,\u201d,,\n"
+                + "a10,Z,,,last";
+        RulesCsv all = RulesCsv.parse(bytes(file));
+        RulesCsv part = RulesCsv.rows(bytes(file), Set.of("a2", "a3", "missing"));
+        require(part.header().equals(all.header()), "partial read keeps the header");
+        require(part.rows().size() == 2 && part.row("a1") == null, "only the named rows");
+        require(part.row("a2").value(4).equals("say \"a3,\"\nmore") && part.row("a3").value(4).equals("curly, cell\na1,"), "named rows read whole");
+        require(part.line(part.row("a2")) == 6 && part.line(part.row("a3")) == 8, "lines count cell line breaks");
+        require(all.line(all.row("a2")) == 6 && all.line(all.row("a1")) == 3, "full read gives the same lines");
+        RulesCsv odd = RulesCsv.rows(bytes(HEADER + "\"say \"\"hi\"\", you\",X,,,quoted id,,\n\u2019s,X,,,curly id,,\n"), Set.of("say \"hi\", you", "'s"));
+        require(odd.rows().size() == 2 && odd.line(odd.row("'s")) == 3, "ids with quotes and commas");
+        RulesCsv last = RulesCsv.rows(bytes(file), Set.of("a10"));
+        require(last.rows().size() == 1 && last.row("a10").value(4).equals("last") && last.line(last.row("a10")) == 10, "last row without a line break");
+        RulesCsv crlf = RulesCsv.rows(bytes(file.replace("\n", "\r\n")), Set.of("a1"));
+        require(crlf.row("a1").value(4).equals("two\nlines, a2,") && crlf.line(crlf.row("a1")) == 3, "crlf partial read");
+        try {
+            part.write(Map.of());
+            throw new AssertionError("partial read must not write");
+        } catch (IllegalStateException expected) {
+            checks++;
+        }
+        try {
+            RulesCsv.rows(bytes(HEADER + "a1,X,,,\"open\n"), Set.of("a1"));
+            throw new AssertionError("mismatched quotes must fail");
+        } catch (IllegalStateException expected) {
+            checks++;
+        }
+    }
+
+    // files in merge order: mod a, mod b, the game
+    private static void checkIndex() {
+        String path = "data/campaign/rules.csv";
+        String other = "data/campaign/rules/more.csv";
+        RulesCsv a = RulesCsv.parse(bytes(HEADER + "shared,X,,,from a,,\nonlyA,X,,,a,,\n"));
+        RulesCsv b = RulesCsv.parse(bytes(HEADER + "shared,X,,,from b,,\nonlyB,X,,,b,,\n\"#off\",X,,,b,,\n"));
+        RulesCsv game = RulesCsv.parse(bytes(HEADER + "shared,X,,,from game,,\nvanilla,X,,,game,,\n"));
+        RulesCsv more = RulesCsv.parse(bytes(HEADER + "shared,Y,,,from more,,\n"));
+        List<RulesIndex.File> files = List.of(new RulesIndex.File(path, false, a), new RulesIndex.File(path, false, b),
+                new RulesIndex.File(path, false, game), new RulesIndex.File(other, false, more));
+
+        RulesIndex.Pick pick = RulesIndex.pick(files, "shared", "X", List.of("from a"));
+        require(pick.loaded().file() == 0, "first mod in load order wins");
+        require(pick.dropped().size() == 2 && pick.dropped().get(0).file() == 1 && pick.dropped().get(1).file() == 2, "later copies are dropped");
+        require(RulesIndex.pick(files, "shared", "Y", null).loaded().file() == 3, "the trigger picks the path");
+        require(RulesIndex.pick(files, "shared", "Y", null).dropped().isEmpty(), "another path's row is not a copy");
+        require(RulesIndex.pick(files, "shared", null, List.of("from more")).loaded().file() == 3, "text picks the path without a trigger");
+        require(RulesIndex.pick(files, "shared", null, null).loaded().file() == 0, "first path without a trigger or text");
+        require(RulesIndex.pick(files, "vanilla", "X", null).loaded().file() == 2, "game row when no mod has it");
+        require(RulesIndex.pick(files, "onlyB", "X", null).loaded().file() == 1, "row of the second mod");
+        require(RulesIndex.pick(files, "nope", "X", null) == null, "unknown id");
+        require(RulesIndex.pick(files, "#off", "X", null) == null, "ids behind # are not loaded");
+
+        List<RulesIndex.File> replaced = List.of(new RulesIndex.File(path, false, a), new RulesIndex.File(path, true, b),
+                new RulesIndex.File(path, false, game));
+        pick = RulesIndex.pick(replaced, "shared", "X", null);
+        require(pick.loaded().file() == 1 && pick.dropped().size() == 2, "a replacing mod is read alone");
+        require(RulesIndex.pick(replaced, "vanilla", "X", null) == null && RulesIndex.pick(replaced, "onlyA", "X", null) == null, "rows of replaced files are not loaded");
+
+        require(RulesIndex.matches("X ", "One\nOR\nTwo\n", "X", List.of("One", "Two")), "file matches the loaded rule");
+        require(!RulesIndex.matches("X", "One", "X", List.of("Other")), "changed text");
+        require(!RulesIndex.matches("X", "One", "Y", List.of("One")), "changed trigger");
+        require(RulesIndex.matches("X", "", "X", List.of("")), "empty text");
+    }
+
+    // every id read alone must give the row and line of the full read
+    private static void checkRowsOfFile(Path path, byte[] original, RulesCsv csv) {
+        Set<String> ids = new HashSet<>();
+        List<RulesCsv.Row> rows = new ArrayList<>();
+        for (RulesCsv.Row row : csv.rows()) {
+            String id = row.value(0);
+            if (row.comment() || id == null || id.isEmpty() || id.startsWith("#") || csv.row(id) != row) continue;
+            rows.add(row);
+            if (rows.size() % 7 == 0) ids.add(id);
+        }
+        long start = System.nanoTime();
+        RulesCsv part = RulesCsv.rows(original, ids);
+        long partMs = (System.nanoTime() - start) / 1_000_000;
+        int same = 0;
+        for (RulesCsv.Row row : rows) {
+            String id = row.value(0);
+            RulesCsv.Row found = part.row(id);
+            if (!ids.contains(id)) continue;
+            require(found != null && part.line(found) == csv.line(row), path + " row " + id + " line");
+            for (int c = 0; c < row.cells().size(); c++) require(row.value(c).equals(found.value(c)), path + " row " + id + " cell " + c);
+            same++;
+        }
+        require(same == ids.size(), path + " partial read finds every id");
+        System.out.println(path + ": " + ids.size() + " of " + rows.size() + " rows read alone in " + partMs + " ms");
+    }
+
     // edits spread over the file must leave every other row as it was; each write re-reads the whole file
     private static void checkFile(Path path) throws Exception {
         byte[] original = Files.readAllBytes(path);
@@ -153,6 +255,7 @@ public final class RulesCsvChecks {
             edited++;
         }
         require(edited > 0, path + " has rows to edit");
+        checkRowsOfFile(path, original, csv);
         System.out.println(path + ": " + rows.size() + " rows, parsed in " + parseMs + " ms, " + edited + " edits verified");
     }
 

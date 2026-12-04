@@ -1,6 +1,7 @@
 package dialogueeditor.editor;
 
 import com.fs.starfarer.api.campaign.InteractionDialogAPI;
+import com.fs.starfarer.api.campaign.rules.RuleAPI;
 import dialogueeditor.rules.RowEdits;
 import dialogueeditor.rules.RuleFiles;
 import dialogueeditor.tracking.DialogueTracker;
@@ -27,6 +28,11 @@ final class TextEntry extends Entry {
     }
 
     @Override
+    RuleAPI rule() {
+        return shown.rule();
+    }
+
+    @Override
     String kind() {
         int count = shown.rule().getText().size();
         int index = index();
@@ -47,7 +53,7 @@ final class TextEntry extends Entry {
     String readOnly() {
         String reason = super.readOnly();
         if (reason != null) return reason;
-        return index() < 0 ? "Read only: the rule's text changed since this paragraph was shown" : null;
+        return index() < 0 ? "The rule's text changed since this paragraph was shown" : null;
     }
 
     @Override
