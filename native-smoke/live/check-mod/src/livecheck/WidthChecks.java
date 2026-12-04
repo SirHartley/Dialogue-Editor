@@ -48,7 +48,7 @@ public final class WidthChecks {
         });
         steps.add(c -> {
             // a text entry, so the colour presets (one is "Bad") are not on screen
-            int text = De.find("Fixture text A.");
+            int text = De.find("Fixture text A");
             c.expect(text >= 0, "step A text is listed");
             if (text >= 0) De.select(text);
             c.frames(3);
@@ -56,6 +56,8 @@ public final class WidthChecks {
         steps.add(c -> {
             row(c, "screen width");
             c.shot("buttons-screen");
+        });
+        steps.add(c -> {
             PositionAPI root = De.root().getPosition();
             root.setSize(360f, root.getHeight());
             De.call(De.panel(), "rebuild", MethodType.methodType(void.class));
@@ -68,6 +70,8 @@ public final class WidthChecks {
         steps.add(c -> {
             row(c, "360 px");
             c.shot("buttons-360");
+        });
+        steps.add(c -> {
             EditorPanel.toggle(De.dialog());
             De.dialog().dismiss();
             c.keepDialog(false);

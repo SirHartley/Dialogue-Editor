@@ -63,6 +63,8 @@ public final class CommChecks {
             c.note("editor rows in comm step two: " + De.rows());
             c.expect(De.find("Fixture comm two.") >= 0, "editor lists the comm step text");
             c.shot("comm-step-two");
+        });
+        steps.add(c -> {
             De.back();
             c.frames(5);
         });
@@ -74,6 +76,8 @@ public final class CommChecks {
             c.expect(De.dialog().getInteractionTarget().getActivePerson() == commander, "active person is the fleet commander after back");
             c.expect(FleetInteractionDialogPluginImpl.inConversation, "comm link stays open after back");
             c.shot("comm-back");
+        });
+        steps.add(c -> {
             De.click("Cut the comm link", "cutCommLink");
             c.frames(5);
         });
@@ -96,6 +100,8 @@ public final class CommChecks {
             c.expect(De.local().getBoolean("$de_c2"), "conversation options answer after back over a cut");
             c.expect(De.shownText().contains("Fixture comm two."), "comm step two shows again after back over a cut");
             c.shot("comm-after-cut");
+        });
+        steps.add(c -> {
             De.click("Cut the comm link", "cutCommLink");
             c.frames(3);
         });

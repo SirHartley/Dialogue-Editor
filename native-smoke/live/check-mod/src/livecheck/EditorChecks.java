@@ -65,6 +65,8 @@ public final class EditorChecks {
             c.expect(De.local().getBoolean("$de_b"), "step B set its memory key");
             c.eq(ConversationHistory.previous(De.dialog()), "\"Go to A\"", "back offers step A");
             c.shot("editor-step-b");
+        });
+        steps.add(c -> {
             De.back();
             c.frames(5);
         });
@@ -76,6 +78,8 @@ public final class EditorChecks {
             c.expect(De.dialog().getOptionPanel().hasOption("de_b"), "back to A shows the step A options");
             c.expect(De.find("Fixture text A.") >= 0, "editor lists step A after back");
             c.shot("editor-back-to-a");
+        });
+        steps.add(c -> {
             De.back();
             c.frames(5);
         });
@@ -106,6 +110,8 @@ public final class EditorChecks {
             c.expect(status.startsWith("Back to"), "back after a reinit click works (" + status + ")");
             c.expect(De.dialog().getOptionPanel().hasOptions(), "dialog has options after back over a reinit");
             c.shot("editor-back-after-reinit");
+        });
+        steps.add(c -> {
             if (ConversationHistory.previous(De.dialog()) != null) De.back();
             c.frames(5);
         });
@@ -150,6 +156,8 @@ public final class EditorChecks {
             }
             c.eq(PendingEdits.size(), 3, "three edits are staged");
             c.shot("editor-applied");
+        });
+        steps.add(c -> {
             c.frames(3);
         });
         steps.add(c -> {
@@ -170,6 +178,8 @@ public final class EditorChecks {
                 c.expect(false, "fixture rules file reads back after save: " + e);
             }
             c.shot("editor-saved");
+        });
+        steps.add(c -> {
             c.frames(3);
         });
         steps.add(c -> {

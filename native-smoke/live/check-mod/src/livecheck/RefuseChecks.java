@@ -49,6 +49,8 @@ public final class RefuseChecks {
             c.eq(De.status(), OUTSIDE, "back is refused after options were added from code");
             c.expect(De.dialog().getOptionPanel().hasOption("de_outside"), "a refused back leaves the dialog as it was");
             c.shot("refused-outside");
+        });
+        steps.add(c -> {
             De.dialog().dismiss();
             c.frames(5);
         });
@@ -73,6 +75,8 @@ public final class RefuseChecks {
             c.note("plugin in the bar: " + dialog.getPlugin().getClass().getName() + ", back offers " + ConversationHistory.previous(dialog));
             c.note("editor rows in the bar: " + De.rows());
             c.shot("bar-open");
+        });
+        steps.add(c -> {
             De.back();
             c.frames(5);
         });
@@ -83,6 +87,8 @@ public final class RefuseChecks {
             c.expect(dialog.getPlugin() == rules, "back from the bar gives the dialog its rules plugin again");
             c.expect(dialog.getOptionPanel().hasOption("marketVisitBar"), "back from the bar shows the market options");
             c.shot("bar-back");
+        });
+        steps.add(c -> {
             De.click("Visit the bar", "marketVisitBar");
             c.frames(5);
         });
@@ -102,6 +108,8 @@ public final class RefuseChecks {
             c.expect(status.equals(OUTSIDE) || status.startsWith("Back to"), "back after a click the rules did not see is refused or works, no error");
             c.expect(De.dialog().getOptionPanel().hasOptions(), "dialog still has options");
             c.shot("bar-left-back");
+        });
+        steps.add(c -> {
             De.dialog().dismiss();
             c.keepDialog(false);
             c.frames(5);
