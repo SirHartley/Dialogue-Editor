@@ -4,6 +4,7 @@ import com.fs.starfarer.api.campaign.InteractionDialogAPI;
 import com.fs.starfarer.api.campaign.InteractionDialogPlugin;
 import com.fs.starfarer.api.campaign.rules.MemoryAPI;
 import com.fs.starfarer.api.characters.PersonAPI;
+import com.fs.starfarer.api.impl.campaign.FleetInteractionDialogPluginImpl;
 import com.fs.starfarer.api.impl.campaign.DevMenuOptions;
 import com.fs.starfarer.api.impl.campaign.RuleBasedInteractionDialogPluginImpl;
 import com.fs.starfarer.api.impl.campaign.rulecmd.DumpMemory;
@@ -104,6 +105,8 @@ public final class ConversationHistory {
         current.getTextPanel().clear();
         // paged options and bar events swap in their own plugin during a step
         current.setPlugin(step.host());
+        // the fid only forwards clicks to its comm link delegate while this is set, cutting the link clears it
+        if (step.host() instanceof FleetInteractionDialogPluginImpl && step.host() != step.plugin()) FleetInteractionDialogPluginImpl.inConversation = true;
         if (step.optionId() == null) {
             current.getOptionPanel().clearOptions();
             step.plugin().init(current);
