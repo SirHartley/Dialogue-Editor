@@ -100,24 +100,19 @@ public final class EditorChecks {
             c.expect(De.local().getBoolean("$de_r"), "reinit click set its memory key");
             c.expect(De.dialog().getOptionPanel().hasOption("de_a"), "reinit shows the opening options again");
             c.note("after reinit back offers " + ConversationHistory.previous(De.dialog()) + ", rows " + De.rows());
-            c.expect(ConversationHistory.previous(De.dialog()) != null, "back is offered after a reinit click");
+            c.eq(ConversationHistory.previous(De.dialog()), "\"Go to A\"", "after a reinit click back offers the step before it");
             De.back();
             c.frames(5);
         });
         steps.add(c -> {
-            String status = De.status();
-            c.note("back after reinit: " + status + ", previous now " + ConversationHistory.previous(De.dialog()));
-            c.expect(status.startsWith("Back to"), "back after a reinit click works (" + status + ")");
-            c.expect(De.dialog().getOptionPanel().hasOptions(), "dialog has options after back over a reinit");
+            c.note("back after reinit: " + De.status() + ", previous now " + ConversationHistory.previous(De.dialog()));
+            c.eq(De.status(), "Back to \"Go to A\"", "back over a reinit click reaches step A");
+            c.expect(!De.local().contains("$de_r"), "back over a reinit click unsets its key");
+            c.expect(De.dialog().getOptionPanel().hasOption("de_b"), "back over a reinit click shows the step A options");
+            c.eq(ConversationHistory.previous(De.dialog()), "the opening", "after back over a reinit click back offers the opening");
             c.shot("editor-back-after-reinit");
         });
         steps.add(c -> {
-            if (ConversationHistory.previous(De.dialog()) != null) De.back();
-            c.frames(5);
-        });
-        steps.add(c -> {
-            c.note("second back after reinit: " + De.status() + ", local $de_r " + De.local().get("$de_r") + ", $de_a " + De.local().get("$de_a"));
-            c.expect(!De.status().startsWith("Error"), "second back after a reinit click does not error");
             // a known state for the edits: opening, then step A
             Global.getSector().getCampaignUI().getCurrentInteractionDialog().dismiss();
             c.frames(5);

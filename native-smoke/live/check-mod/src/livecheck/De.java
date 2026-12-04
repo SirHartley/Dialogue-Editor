@@ -150,6 +150,20 @@ public final class De {
         return (UIPanelAPI) get(panel(), "root", com.fs.starfarer.api.ui.CustomPanelAPI.class);
     }
 
+    // keepOnTop re-adds the editor when the dialog adds a child after it
+    static boolean onTop() {
+        Object dialog = dialog();
+        Object panel = panel();
+        if (dialog == null || panel == null) return false;
+        try {
+            List<?> children = (List<?>) MethodHandles.privateLookupIn(dialog.getClass(), MethodHandles.lookup())
+                    .findVirtual(dialog.getClass(), "getChildrenCopy", MethodType.methodType(List.class)).invoke(dialog);
+            return !children.isEmpty() && children.get(children.size() - 1) == root();
+        } catch (Throwable t) {
+            throw new IllegalStateException("can't read the dialog's children", t);
+        }
+    }
+
     static ButtonAPI button(String startsWith) {
         return Ui.button(root(), startsWith);
     }

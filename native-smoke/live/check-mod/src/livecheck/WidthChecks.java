@@ -30,6 +30,7 @@ public final class WidthChecks {
             c.note(where + ": " + name + " shows '" + button.getText() + "' at x " + p.getX() + " w " + p.getWidth() + " (window " + De.where(p) + ")");
             c.expect(p.getX() >= root.getX() - 0.5f && p.getX() + p.getWidth() <= root.getX() + root.getWidth() + 0.5f, where + ": " + name + " is inside the panel");
             c.expect(p.getX() >= lastRight, where + ": " + name + " does not overlap the button left of it");
+            c.expect(!String.valueOf(button.getText()).endsWith("..."), where + ": " + name + " label is not cut off");
             lastRight = p.getX() + p.getWidth();
         }
     }
@@ -70,6 +71,20 @@ public final class WidthChecks {
         steps.add(c -> {
             row(c, "360 px");
             c.shot("buttons-360");
+        });
+        steps.add(c -> {
+            int option = De.find("Go to B");
+            c.expect(option >= 0, "Go to B option is listed");
+            if (option >= 0) De.select(option);
+            c.frames(3);
+        });
+        steps.add(c -> {
+            for (String preset : new String[]{"Default", "Highlight", "Good", "Bad", "Gray", "Story"}) {
+                ButtonAPI b = Ui.button(De.root(), preset);
+                c.expect(b != null, "360 px: colour preset " + preset + " shows its full label");
+                if (b != null) c.note("360 px: preset " + preset + " at " + De.where(b.getPosition()) + " w " + b.getPosition().getWidth());
+            }
+            c.shot("presets-360");
         });
         steps.add(c -> {
             EditorPanel.toggle(De.dialog());

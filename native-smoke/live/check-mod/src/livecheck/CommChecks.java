@@ -83,6 +83,10 @@ public final class CommChecks {
         });
         steps.add(c -> {
             c.expect(!FleetInteractionDialogPluginImpl.inConversation, "cutting the comm link ends the conversation");
+            c.expect(De.onTop(), "editor stays above the fleet display after cutting the comm link");
+            c.shot("comm-cut");
+        });
+        steps.add(c -> {
             c.note("after cut back offers " + ConversationHistory.previous(De.dialog()));
             c.expect(ConversationHistory.previous(De.dialog()) != null, "back is offered after cutting the comm link");
             De.back();

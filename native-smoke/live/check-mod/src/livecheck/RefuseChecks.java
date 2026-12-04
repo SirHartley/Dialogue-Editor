@@ -67,6 +67,13 @@ public final class RefuseChecks {
             rules = dialog.getPlugin() instanceof RuleBasedInteractionDialogPluginImpl r ? r : null;
             c.expect(dialog.getOptionPanel().hasOption("marketVisitBar"), "market offers the bar");
             EditorPanel.toggle(dialog);
+            c.frames(5);
+        });
+        steps.add(c -> {
+            c.expect(De.onTop(), "editor stays above the market picture at the opening");
+            c.shot("market-opening");
+        });
+        steps.add(c -> {
             De.click("Visit the bar", "marketVisitBar");
             c.frames(5);
         });
@@ -74,6 +81,7 @@ public final class RefuseChecks {
             InteractionDialogAPI dialog = De.dialog();
             c.note("plugin in the bar: " + dialog.getPlugin().getClass().getName() + ", back offers " + ConversationHistory.previous(dialog));
             c.note("editor rows in the bar: " + De.rows());
+            c.expect(De.onTop(), "editor stays above the market picture in the bar");
             c.shot("bar-open");
         });
         steps.add(c -> {
