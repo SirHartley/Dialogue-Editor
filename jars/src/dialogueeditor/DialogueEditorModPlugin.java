@@ -3,6 +3,7 @@ package dialogueeditor;
 import com.fs.starfarer.api.BaseModPlugin;
 import com.fs.starfarer.api.Global;
 import dialogueeditor.editor.EditorHotkey;
+import dialogueeditor.tracking.ConversationHistory;
 import dialogueeditor.tracking.DialogueTracker;
 
 public class DialogueEditorModPlugin extends BaseModPlugin {
@@ -11,6 +12,7 @@ public class DialogueEditorModPlugin extends BaseModPlugin {
     @Override
     public void onGameLoad(boolean newGame) {
         DialogueTracker.clear();
+        ConversationHistory.clear();
         if (!Global.getSector().getListenerManager().hasListenerOfClass(EditorHotkey.class)) {
             Global.getSector().getListenerManager().addListener(new EditorHotkey(), true);
         }

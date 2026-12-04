@@ -2,7 +2,9 @@
 
 A tool for mod authors. Edit dialogue text and options in game, see the change at once, and write it back into your mod's `rules.csv`.
 
-Press **Ctrl+E** in any interaction dialog. An editor opens over the side panel with the paragraphs and options the dialog has shown. Pick one, change the text, press **Apply**. **Save** writes all applied edits into the rules files.
+Press **Ctrl+E** in any interaction dialog. An editor opens over the side panel with the paragraphs and options of the current step, the text since the last option click. Pick one, change the text, press **Apply**. **Save** writes all applied edits into the rules files.
+
+**Back** returns the dialog to the step before the last option click and runs it again, with its text, options and rules memory, so you can edit text from earlier in the conversation. The history lasts until the dialog closes.
 
 ## Requirements
 
@@ -37,6 +39,7 @@ Every row Save changes gets a line in its notes cell: `edited ingame - for revie
 - Option labels in the Options cell can't hold a colon; use `SetOptionText` for those.
 - Save checks that the file still holds the text you started from, and that the new file reads back with every other row unchanged. If not, nothing is written for that file.
 - A colour line you add or remove shows at once, but the loaded rule keeps its old script until the game restarts.
+- Back restores rules memory and the active person only. What a script did besides that (cargo, credits, fleets, reputation, the side panel picture) stays. It goes back at most 50 steps.
 - Applied edits wait for Save until the game closes, also when you close the editor or the dialog.
 - Opening the editor reads the rules files of every enabled mod that mention a shown rule. With large rules files this can take a second.
 

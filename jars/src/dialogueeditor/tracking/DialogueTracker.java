@@ -105,10 +105,15 @@ public final class DialogueTracker {
         while (shown.size() > SHOWN_LIMIT) shown.removeFirst();
     }
 
+    // an option click or a dialog opening starts a step; the paragraphs before it are no longer listed
+    public static void newStep(TextPanelAPI panel) {
+        shown.removeIf(entry -> entry.panel == panel);
+    }
+
+    // the current step's paragraphs in the order the dialog shows them
     public static List<Shown> shown(TextPanelAPI panel) {
         List<Shown> result = new ArrayList<>();
-        for (Iterator<Shown> it = shown.descendingIterator(); it.hasNext(); ) {
-            Shown entry = it.next();
+        for (Shown entry : shown) {
             if (entry.panel == panel) result.add(entry);
         }
         return result;
