@@ -59,6 +59,7 @@ public final class EditorPanel {
     private MultilineTextField colourField;
     private String status = "";
     private Color statusColor = Misc.getGrayColor();
+    private boolean stale;
 
     public static void toggle(InteractionDialogAPI dialog) {
         if (open != null && open.dialog == dialog) {
@@ -66,6 +67,11 @@ public final class EditorPanel {
             return;
         }
         open = new EditorPanel(dialog);
+    }
+
+    // an option click ran its rules; the list follows on the next frame, outside the click
+    public static void stepShown(InteractionDialogAPI dialog) {
+        if (open != null && open.dialog == dialog) open.stale = true;
     }
 
     // the dialog impl is a UIPanelAPI and puts its visual panel right of the text panel, 10 px apart
@@ -101,6 +107,12 @@ public final class EditorPanel {
         public void processInput(List<InputEventAPI> events) {
             keepMouse(events);
         }
+
+        // runs after the children advanced, so the body can be swapped here
+        @Override
+        public void advance(float amount) {
+            if (stale) reload();
+        }
     }
 
     private void load() {
@@ -134,6 +146,14 @@ public final class EditorPanel {
         for (String error : errors) log.warn(error);
         if (!errors.isEmpty()) setStatus(errors.get(0), Ui.neg());
         select(entries.isEmpty() ? -1 : 0);
+    }
+
+    private void reload() {
+        stale = false;
+        load();
+        listElement = null;
+        listOffset = 0f;
+        rebuild();
     }
 
     // rules run oldest first: a rule adds its options, then its script may relabel or colour them

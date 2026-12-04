@@ -2,7 +2,7 @@
 
 A tool for mod authors. Edit dialogue text and options in game, see the change at once, and write it back into your mod's `rules.csv`.
 
-Press **Ctrl+E** in any interaction dialog. An editor opens over the side panel with the paragraphs and options the dialog has shown. Pick one, change the text, press **Apply**. **Save** writes all applied edits into the rules files.
+Press **Ctrl+E** in any interaction dialog. An editor opens over the side panel with the paragraphs and options of the current step, the text since the last option click. Pick one, change the text, press **Apply**. **Save** writes all applied edits into the rules files.
 
 ## Requirements
 

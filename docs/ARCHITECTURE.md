@@ -14,7 +14,8 @@ Technical routing for the current implementation, checked against game `0.98.5a-
 | Change / symptom | Route |
 |---|---|
 | Ctrl+E does nothing | `DialogueEditorModPlugin.onGameLoad` -> `editor/EditorHotkey.processCampaignInputPreCore` -> `CampaignUIAPI.getCurrentInteractionDialog` -> `editor/EditorPanel.toggle` |
-| Editor list is empty or misses a paragraph | PatchLib debug menu (Ctrl+P) for the five `tracking` patches -> `tracking/DialogueTracker.ruleText` / `commandText` -> [shown text contract](#shown-text) |
+| Editor list is empty or misses a paragraph | PatchLib debug menu (Ctrl+P) for the five text patches in `tracking` -> `tracking/DialogueTracker.ruleText` / `commandText` -> [shown text contract](#shown-text) |
+| Editor lists text from before the last option click, or does not follow a click | `tracking/ConversationPatch` -> `tracking/DialogueTracker.newStep` -> `editor/EditorPanel.stepShown` -> `Root.advance` |
 | A paragraph shows as read only | `editor/EditorPanel.load` -> `rules/RuleFiles.find` (row not in an enabled mod's rules file) or `editor/TextEntry.readOnly` / `CommandTextEntry.readOnly` |
 | An option is missing from the list | `editor/EditorPanel.options`; only options a recent rule added or relabelled are listed, see [options contract](#options) |
 | Apply shows "no longer matches the file" | The file changed since the editor opened, or the loaded rule differs from the file: `rules/RowEdits.replaceVariant` / `replaceOptionText` / `replaceArg` and `same` |
@@ -30,10 +31,10 @@ Technical routing for the current implementation, checked against game `0.98.5a-
 |---|---|
 | `mod_info.json` | `modPlugin` `dialogueeditor.DialogueEditorModPlugin`; jar `jars/DialogueEditor.jar`; dependencies PatchLib, LazyLib; `utility` because nothing is saved |
 | `DialogueEditorModPlugin.onGameLoad` | Clears `DialogueTracker` and adds `EditorHotkey` as a transient listener once per load |
-| PatchLib discovery | PatchLib scans the jar for `@Patch` classes: `tracking/RulePickPatch` (every `RuleAPI` class), `tracking/FireBestTextPatch`, `FireAllTextPatch`, `AddTextPatch`, `AddTextSmallPatch` (their vanilla rule commands); nothing is registered by hand |
+| PatchLib discovery | PatchLib scans the jar for `@Patch` classes: `tracking/RulePickPatch` (every `RuleAPI` class), `tracking/FireBestTextPatch`, `FireAllTextPatch`, `AddTextPatch`, `AddTextSmallPatch` (their vanilla rule commands), `tracking/ConversationPatch` (`RuleBasedInteractionDialogPluginImpl`); nothing is registered by hand |
 | `data/config/version/version_files.csv` | Version Checker entry for `DialogueEditor.version` |
 
-The tracker records while dialogs run, whether or not the editor is open: the last 200 picked rules and the last 80 shown paragraphs, each with its text panel. Ctrl+E reads the mods' rules files, builds the list and adds the overlay to the dialog; Ctrl+E again or Close removes it. Staged edits live in `PendingEdits` until Save, also across dialogs, and are lost when the game closes. Nothing is saved in the save game.
+The tracker records while dialogs run, whether or not the editor is open: the last 200 picked rules and the shown paragraphs of the current step (at most 80), each with its text panel. A dialog opening or an option click starts a step and drops the paragraphs before it. Ctrl+E reads the mods' rules files, builds the list and adds the overlay to the dialog; Ctrl+E again or Close removes it. Staged edits live in `PendingEdits` until Save, also across dialogs, and are lost when the game closes. Nothing is saved in the save game.
 
 ### Build and checks
 
@@ -53,10 +54,11 @@ Use `rg --files jars/src/dialogueeditor` for the complete inventory.
 
 | File | Owner / connection |
 |---|---|
-| `tracking/DialogueTracker.java` | Static store: recent picked rules (oldest first), the last pick, and `Shown` paragraphs (text panel, rule id, rule, command or null, raw text, label). `raw` is updated after an edit so a reopened editor matches |
+| `tracking/DialogueTracker.java` | Static store: recent picked rules (oldest first), the last pick, and the current step's `Shown` paragraphs (text panel, rule id, rule, command or null, raw text, label). `raw` is updated after an edit so a reopened editor matches |
 | `tracking/RulePickPatch.java` | `@After` on `pickText` of every `RuleAPI`: records the rule and the variant it returned |
 | `tracking/FireBestTextPatch.java`, `FireAllTextPatch.java` | Redirect around `addParagraph` in the private `addText(ruleId, text)`: pairs the returned label with the last pick of that rule id |
 | `tracking/AddTextPatch.java`, `AddTextSmallPatch.java` | Redirect around `addParagraph` in `execute`: records the label with the command's first token, the raw argument |
+| `tracking/ConversationPatch.java` | On `RuleBasedInteractionDialogPluginImpl`: redirect around `fireBest` in `init` (the opening step), `@Before` `optionSelected` (a click step), `@After` `optionSelected` (tells the editor) |
 
 ### `rules`
 
@@ -72,7 +74,7 @@ Use `rg --files jars/src/dialogueeditor` for the complete inventory.
 | File | Owner / connection |
 |---|---|
 | `editor/EditorHotkey.java` | Ctrl+E while an interaction dialog is open |
-| `editor/EditorPanel.java` | The overlay: builds the entry list from the tracker and the rules files, the text field, colour buttons, status line, Apply, Save, Refresh and Close |
+| `editor/EditorPanel.java` | The overlay: builds the entry list from the tracker and the rules files, the text field, colour buttons, status line, Apply, Save, Refresh and Close; reloads on the frame after an option click |
 | `editor/Entry.java` | Base of one editable thing: kind, preview, raw text, read only reason, `apply`, and `stage`, which runs the change on the cell as loaded before it is queued |
 | `editor/TextEntry.java` | One variant of a rule's text cell; live edit sets the rule's text list and the label |
 | `editor/CommandTextEntry.java` | The argument of an `AddText` or `AddTextSmall` line, all variants; live edit sets the command token and the label |
@@ -113,3 +115,4 @@ Use `rg --files jars/src/dialogueeditor` for the complete inventory.
 - The editor writes only files under enabled mods' folders. A row id that is not in one of them (vanilla, or added from code) is read only.
 - The live label is resized with `autoSizeToWidth` and the text panel told to lay out again; whether later paragraphs move with it is not checked in game yet.
 - The patches call down and pass the label through, so other mods' redirects on the same calls still run.
+- After a click the editor is marked stale and reloads in `Root.advance`, which runs after the panel's children advanced, so the body is swapped outside the click.
