@@ -10,13 +10,14 @@ import com.fs.starfarer.api.impl.campaign.RuleBasedInteractionDialogPluginImpl;
 import com.fs.starfarer.api.impl.campaign.rulecmd.DumpMemory;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-// the steps of the open rules conversation, each with the memory it started from; dropped when the dialog closes
+// the steps of the open rules conversation, each with the memory keys it changed; dropped when the dialog closes
 public final class ConversationHistory {
 
     private static final int STEP_LIMIT = 50;
@@ -24,14 +25,16 @@ public final class ConversationHistory {
     private static InteractionDialogAPI dialog;
     private static final List<Step> steps = new ArrayList<>();
     private static List<?> shownOptions;
+    private static boolean restoring;
 
-    private record Slot(String key, Object value, float expire, Set<String> required) {
+    // a key as it was before the step first changed it
+    private record Slot(boolean present, Object value, float expire, Set<String> required) {
 
     }
 
     // optionId is null for the opening trigger; options are the ones shown before the click; host is the dialog's plugin then
     private record Step(RuleBasedInteractionDialogPluginImpl plugin, InteractionDialogPlugin host, String optionText, String optionId,
-                        List<?> options, PersonAPI person, Map<MemoryAPI, List<Slot>> memory) {
+                        List<?> options, PersonAPI person, Map<MemoryAPI, Map<String, Slot>> before) {
 
     }
 
@@ -48,7 +51,7 @@ public final class ConversationHistory {
         follow(dialog);
         DialogueTracker.newStep(dialog.getTextPanel());
         add(new Step(plugin, dialog.getPlugin(), null, null, null, dialog.getInteractionTarget().getActivePerson(),
-                snapshot(plugin.getMemoryMap())));
+                new IdentityHashMap<>()));
     }
 
     static void clicked(RuleBasedInteractionDialogPluginImpl plugin, InteractionDialogAPI dialog, Object text, Object optionData) {
@@ -58,7 +61,7 @@ public final class ConversationHistory {
         DialogueTracker.newStep(dialog.getTextPanel());
         add(new Step(plugin, dialog.getPlugin(), text instanceof String label ? label : null, id,
                 dialog.getOptionPanel().getSavedOptionList(), dialog.getInteractionTarget().getActivePerson(),
-                snapshot(plugin.getMemoryMap())));
+                new IdentityHashMap<>()));
     }
 
     // the panel keeps its option entries until options are added or cleared; relabels and colours change them in place
@@ -68,6 +71,25 @@ public final class ConversationHistory {
 
     static void dismissed(Object closed) {
         if (closed == dialog) clear();
+    }
+
+    static boolean recording() {
+        return !restoring && !steps.isEmpty();
+    }
+
+    // any memory counts, also one that joins the dialog's memory map later; the campaign is paused meanwhile
+    static void changing(Object self, Object key) {
+        if (!(self instanceof MemoryAPI memory) || !(key instanceof String name)) return;
+        Map<String, Slot> slots = steps.get(steps.size() - 1).before().computeIfAbsent(memory, m -> new HashMap<>());
+        if (slots.containsKey(name)) return;
+        boolean present = memory.contains(name);
+        slots.put(name, new Slot(present, present ? memory.get(name) : null, memory.getExpire(name),
+                new LinkedHashSet<>(memory.getRequired(name))));
+    }
+
+    static void clearing(Object self) {
+        if (!(self instanceof MemoryAPI memory)) return;
+        for (String key : new ArrayList<>(memory.getKeys())) changing(memory, key);
     }
 
     private static void follow(InteractionDialogAPI current) {
@@ -92,14 +114,21 @@ public final class ConversationHistory {
     // runs the step before the current one again from the memory it started with
     public static void back(InteractionDialogAPI current) {
         if (previous(current) == null) throw new IllegalStateException("No earlier step in this conversation");
+        Step last = steps.get(steps.size() - 1);
         Step step = steps.get(steps.size() - 2);
         // a fleet's comm link runs the rules plugin inside its own, so the steps' plugins are compared, not dialog.getPlugin
-        if (steps.get(steps.size() - 1).plugin() != step.plugin()) throw new IllegalStateException("The earlier step ran in another rules conversation");
+        if (last.plugin() != step.plugin()) throw new IllegalStateException("The earlier step ran in another rules conversation");
         if (!sameEntries(current.getOptionPanel().getSavedOptionList(), shownOptions)) {
             throw new IllegalStateException("The options changed outside the rules since the last click");
         }
         steps.subList(steps.size() - 2, steps.size()).clear();
-        restore(step.memory());
+        restoring = true;
+        try {
+            undo(last.before());
+            undo(step.before());
+        } finally {
+            restoring = false;
+        }
         current.getInteractionTarget().setActivePerson(step.person());
         step.plugin().notifyActivePersonChanged();
         current.getTextPanel().clear();
@@ -126,37 +155,22 @@ public final class ConversationHistory {
         return true;
     }
 
-    // values are kept by reference, an object changed in place keeps its change
-    private static Map<MemoryAPI, List<Slot>> snapshot(Map<String, MemoryAPI> memoryMap) {
-        Map<MemoryAPI, List<Slot>> result = new IdentityHashMap<>();
-        if (memoryMap == null) return result;
-        for (MemoryAPI memory : memoryMap.values()) {
-            if (memory == null || result.containsKey(memory)) continue;
-            List<Slot> slots = new ArrayList<>();
-            // get can swap saved entity ids for entities and drop dead ones, so walk a copy
-            for (String key : new ArrayList<>(memory.getKeys())) {
-                slots.add(new Slot(key, memory.get(key), memory.getExpire(key), new LinkedHashSet<>(memory.getRequired(key))));
-            }
-            result.put(memory, slots);
-        }
-        return result;
-    }
-
-    // links go first, so unsetting a key does not take its dependents with it
-    private static void restore(Map<MemoryAPI, List<Slot>> snapshot) {
-        for (var entry : snapshot.entrySet()) {
+    // links go first, so unsetting a key does not take its dependents with it; values are kept by reference
+    private static void undo(Map<MemoryAPI, Map<String, Slot>> before) {
+        for (var entry : before.entrySet()) {
             MemoryAPI memory = entry.getKey();
-            Set<String> kept = new LinkedHashSet<>();
-            for (Slot slot : entry.getValue()) kept.add(slot.key());
-            for (String key : new ArrayList<>(memory.getKeys())) {
+            Map<String, Slot> slots = entry.getValue();
+            for (String key : slots.keySet()) {
                 for (String required : new ArrayList<>(memory.getRequired(key))) memory.removeRequired(key, required);
             }
-            for (String key : new ArrayList<>(memory.getKeys())) {
-                if (!kept.contains(key)) memory.unset(key);
+            for (var slot : slots.entrySet()) {
+                if (!slot.getValue().present()) memory.unset(slot.getKey());
             }
-            for (Slot slot : entry.getValue()) memory.set(slot.key(), slot.value(), slot.expire());
-            for (Slot slot : entry.getValue()) {
-                for (String required : slot.required()) memory.addRequired(slot.key(), required);
+            for (var slot : slots.entrySet()) {
+                if (slot.getValue().present()) memory.set(slot.getKey(), slot.getValue().value(), slot.getValue().expire());
+            }
+            for (var slot : slots.entrySet()) {
+                for (String required : slot.getValue().required()) memory.addRequired(slot.getKey(), required);
             }
         }
     }
