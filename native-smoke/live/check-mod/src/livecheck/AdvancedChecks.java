@@ -175,6 +175,14 @@ public final class AdvancedChecks {
         return p == null ? -1f : p.getWidth();
     }
 
+    private static boolean clear(String button) {
+        ButtonAPI b = exact(button);
+        PositionAPI t = (PositionAPI) De.get(field("trigger"), "position", PositionAPI.class);
+        if (b == null || t == null) return false;
+        PositionAPI p = b.getPosition();
+        return p.getX() >= t.getX() + t.getWidth() + 1f || p.getX() + p.getWidth() <= t.getX() - 1f;
+    }
+
     private static void inSight(Ctx c, int index, String what) {
         TooltipMakerAPI l = list();
         if (l == null || l.getExternalScroller() == null || index < 0) {
@@ -512,6 +520,8 @@ public final class AdvancedChecks {
             c.note("saved cells: script " + script.replace('\n', '|') + "; options " + options.replace('\n', '|') + "; notes " + notes);
             c.expect(script.contains("$de_adv_ran2 = true"), "the file has the new script");
             c.expect(options.contains("#kept comment") && options.contains("de_adv_more:More option") && options.contains("Answered option edited"), "options keep the # line and get the new line");
+            String[] optionLines = options.split("\n");
+            c.expect(optionLines.length > 1 && optionLines[1].equals("#kept comment"), "the # line stays behind the option line it stood behind");
             c.expect(notes.contains("edited ingame - for review"), "the notes cell has the review note");
             c.frames(2);
         });
@@ -656,11 +666,15 @@ public final class AdvancedChecks {
             write("rules.csv", broken.getBytes(StandardCharsets.UTF_8));
             c.expect(pick("de_adv_alt"), "de_adv_alt is listed");
             Tools.type(field("text"), "Advanced alt text changed.");
+            Tools.type(option(0, "label"), "Leave now");
             apply();
             double ms = timed(De::save);
             c.note("save beside a broken row: " + String.format("%.1f", ms) + " ms; " + De.status());
             c.expect(De.status().startsWith("Saved but not loaded") && De.status().contains("Fix the row and save again"), "a broken row stops the load, status starts with the problem");
             c.eq(fileCell("rules.csv", "de_adv_alt", "text"), "Advanced alt text changed.", "the edit is saved");
+            String altOptions = fileCell("rules.csv", "de_adv_alt", "options");
+            c.note("de_adv_alt options after save: " + altOptions.replace('\n', '|'));
+            c.expect(altOptions.startsWith("#top line\n") && altOptions.contains("Leave now"), "a # line at the top of the cell stays on top");
             c.frames(2);
         });
         steps.add(c -> c.shot("adv-not-loaded"));
@@ -872,7 +886,21 @@ public final class AdvancedChecks {
             PositionAPI root = De.root().getPosition();
             root.setSize(t.getWidth() + 10f + 360f, root.getHeight());
             Tools.rebuild();
-            c.note("advanced at 360 lean: " + box(rootBox()) + "; overlaps " + De.overlaps() + "; trigger box w " + fieldWidth("trigger"));
+            c.note("advanced at 360 lean: " + box(rootBox()) + "; overlaps " + De.overlaps() + "; trigger box w " + fieldWidth("trigger") + ", id box w " + fieldWidth("id"));
+            pick(cell(rows().get(0), "id").trim());
+            c.expect(clear("Apply"), "Apply does not touch the Trigger box at 870 px");
+            c.expect(!Tools.text().contains("rules.csv · line"), "no file and line in the form at 870 px");
+            De.lock(null, true);
+            De.refresh();
+            pick(cell(rows().get(0), "id").trim());
+            c.note("870 locked vanilla: id box w " + fieldWidth("id") + ", trigger box w " + fieldWidth("trigger"));
+            c.expect(clear("Copy to my mod"), "Copy to my mod does not touch the Trigger box at 870 px");
+            c.frames(2);
+        });
+        steps.add(c -> c.shot("adv-360-locked"));
+        steps.add(c -> {
+            De.lock(null, false);
+            De.refresh();
             pick(cell(rows().get(0), "id").trim());
             c.frames(2);
         });

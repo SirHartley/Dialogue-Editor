@@ -35,7 +35,8 @@ OR
 Variant two.
 OR
 Variant three.",1:de_leave:Leave,
-de_adv_alt,DialogOptionSelected,$option == de_adv,,Advanced alt text.,1:de_leave:Leave,
+de_adv_alt,DialogOptionSelected,$option == de_adv,,Advanced alt text.,"#top line
+1:de_leave:Leave",
 de_adv_x,DialogOptionSelected,$option == de_adv_x,DECheckCmd,Answered text.,1:de_leave:Leave,
 de_adv_last,DETestNever,,,Last row text.,,
 de_adv,DialogOptionSelected,"$option == de_adv
