@@ -96,8 +96,8 @@ final class FindTab extends ToolTab {
         int to = Math.min(shown, from + searched.length());
         if (from >= to) return;
         label.setHighlightColor(Misc.getHighlightColor());
-        // the first hit in the cell, so also the first place the label holds these letters
-        label.setHighlight(label.getText().substring(from, to));
+        // by index, last one included: setHighlight(String) only marks whole words
+        label.setHighlight(from, to - 1);
     }
 
     private static String where(RuleFiles.Found hit) {

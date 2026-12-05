@@ -205,6 +205,7 @@ Read in `com.fs.starfarer.campaign.rules.Rules`, the merged spreadsheet loader i
 
 - A search reads the bytes of every rules file for the typed text (`RulesCsv.rowsWith`, ASCII letters in either case) and parses only the rows that hold it, at most 100 ids. A `"` is doubled in the file, so the text is split at quotes and every piece must be in the row.
 - A hit in bytes can sit in a copy the game did not load, so each id is looked up again as the loaded row (`RuleFiles.find`, with staged edits and copies on top through `EditorPanel.pending`) and its cells are checked: text, options, script, conditions, trigger, id, the first that holds the text. Comment rows and rows without id are skipped.
+- The match is marked with `LabelAPI.setHighlight(int, int)`, last index included. `setHighlight(String...)` only marks a text that stands as a whole word.
 - The search runs 0.3 s after the last key, at once on Enter, and again when the step changes.
 - Open takes the row's own entry when the step shows its text, else adds one `RuleTextEntry` per text variant with the rule from `DialogueTracker.rule` when the tracker still holds it. `EditorPanel.open` gives the added entries the `Source` an existing entry of the row has, so edits to one row are staged against one copy of its cells.
 
