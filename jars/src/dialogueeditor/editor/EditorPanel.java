@@ -109,7 +109,9 @@ public final class EditorPanel {
     }
 
     public static void dialogClosed(Object dialog) {
-        if (open != null && open.dialog == dialog) open = null;
+        if (open == null || open.dialog != dialog) return;
+        Ui.dropTooltips();
+        open = null;
     }
 
     // the dialog impl is a UIPanelAPI and puts its visual panel right of the text panel, 10 px apart
@@ -137,6 +139,7 @@ public final class EditorPanel {
     }
 
     private void close() {
+        Ui.dropTooltips();
         ((UIPanelAPI) dialog).removeComponent(root);
         open = null;
     }
@@ -356,6 +359,7 @@ public final class EditorPanel {
         modsElement = null;
         traceElement = null;
         dirty = false;
+        Ui.dropTooltips();
         if (body != null) root.removeComponent(body);
         float w = root.getPosition().getWidth();
         float h = root.getPosition().getHeight();
@@ -471,15 +475,26 @@ public final class EditorPanel {
         }
     }
 
-    // tab bar over a rule, then the tab's table; tabs shrink on a narrow panel
+    // tab bar over a rule, then the tab's table; on a narrow panel the tabs share the room by label width
     private void buildTools(CustomPanelAPI p, float x, float y, float w, float bottom) {
-        float tabW = Math.min(TAB_W, (float) Math.floor((w - 4f * (TABS.length - 1)) / TABS.length));
+        float room = w - 4f * (TABS.length - 1);
+        float even = Math.min(TAB_W, (float) Math.floor(room / TABS.length));
+        float labels = 0f;
+        boolean tight = false;
+        for (String name : TABS) {
+            labels += (float) Math.ceil(Ui.width(name, Ui.ORB12));
+            tight |= Ui.buttonWidth(name) > even;
+        }
+        float pad = (float) Math.floor((room - labels) / TABS.length);
+        float tabX = x;
         for (int i = 0; i < TABS.length; i++) {
             int index = i;
-            Ui.tab(p, x + i * (tabW + 4f), y, tabW, TABS[i], i == tab, () -> {
+            float tabW = tight ? (float) Math.ceil(Ui.width(TABS[i], Ui.ORB12)) + pad : even;
+            Ui.tab(p, tabX, y, tabW, TABS[i], i == tab, () -> {
                 tab = index;
                 rebuild();
             });
+            tabX += tabW + 4f;
         }
         y += Ui.BUTTON_H;
         Ui.rule(p, x, y, w);

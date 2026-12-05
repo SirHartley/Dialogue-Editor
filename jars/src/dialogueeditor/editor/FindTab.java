@@ -96,8 +96,8 @@ final class FindTab extends ToolTab {
         int to = Math.min(shown, from + searched.length());
         if (from >= to) return;
         label.setHighlightColor(Misc.getHighlightColor());
-        // the first hit in the cell, so also the first place the label holds these letters
-        label.setHighlight(label.getText().substring(from, to));
+        // by index, last one included: setHighlight(String) only marks whole words
+        label.setHighlight(from, to - 1);
     }
 
     private static String where(RuleFiles.Found hit) {
@@ -122,7 +122,8 @@ final class FindTab extends ToolTab {
         editor.redraw();
         if (searched.length() < MIN_CHARS) return;
         try {
-            RuleFiles.Candidates candidates = RuleFiles.candidates(searched, LIMIT);
+            // twice the rows shown: a candidate can hold the text in a cell that is not searched
+            RuleFiles.Candidates candidates = RuleFiles.candidates(searched, 2 * LIMIT);
             List<RuleFiles.Wanted> wanted = new ArrayList<>();
             for (String id : candidates.ids()) wanted.add(new RuleFiles.Wanted(id, null, null));
             RuleFiles.Lookup lookup = RuleFiles.find(wanted);
@@ -130,9 +131,14 @@ final class FindTab extends ToolTab {
             for (String id : candidates.ids()) {
                 RuleFiles.Source source = lookup.source(id, null);
                 RuleFiles.Found hit = source == null ? null : RuleFiles.held(source, searched);
-                if (hit != null) hits.add(hit);
+                if (hit == null) continue;
+                if (hits.size() == LIMIT) {
+                    more = true;
+                    break;
+                }
+                hits.add(hit);
             }
-            more = candidates.more();
+            more |= candidates.more();
         } catch (RuntimeException ex) {
             editor.failed("the search", ex);
         }

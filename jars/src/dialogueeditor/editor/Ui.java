@@ -14,10 +14,12 @@ import com.fs.starfarer.api.ui.LabelAPI;
 import com.fs.starfarer.api.ui.PositionAPI;
 import com.fs.starfarer.api.ui.TooltipMakerAPI;
 import com.fs.starfarer.api.ui.UIComponentAPI;
+import com.fs.starfarer.api.ui.UIPanelAPI;
 import com.fs.starfarer.api.util.Misc;
 import org.lwjgl.opengl.GL11;
 
 import java.awt.Color;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
@@ -31,6 +33,8 @@ final class Ui {
     static final String ORB12 = Fonts.ORBITRON_12;
     static final Color GREEN = new Color(50, 130, 0);
     static final Color RED = new Color(160, 30, 20);
+
+    private static final List<UIComponentAPI> TOOLTIPS = new ArrayList<>();
 
     private Ui() {
     }
@@ -192,6 +196,7 @@ final class Ui {
 
             @Override
             public void createTooltip(TooltipMakerAPI tooltip, boolean expanded, Object tooltipParam) {
+                opened(tooltip);
                 content.accept(tooltip);
             }
         }, target, location);
@@ -211,10 +216,24 @@ final class Ui {
 
             @Override
             public void createTooltip(TooltipMakerAPI tooltip, boolean expanded, Object tooltipParam) {
+                opened(tooltip);
                 if (title != null) tooltip.addPara(title, Misc.getHighlightColor(), 0f);
                 for (int i = 0; i < paragraphs.length; i++) tooltip.addPara(paragraphs[i], i == 0 && title == null ? 0f : 10f);
             }
         }, target, location);
+    }
+
+    private static void opened(UIComponentAPI tooltip) {
+        if (!TOOLTIPS.contains(tooltip)) TOOLTIPS.add(tooltip);
+    }
+
+    // a shown tooltip is a child of the screen's top panel and only its owner's advance takes it off, so it stays when the owner is removed first
+    static void dropTooltips() {
+        for (UIComponentAPI tooltip : TOOLTIPS) {
+            UIPanelAPI parent = tooltip.getParent();
+            if (parent != null) parent.removeComponent(tooltip);
+        }
+        TOOLTIPS.clear();
     }
 
     // one fitted line; the full text is the tooltip when it was cut
