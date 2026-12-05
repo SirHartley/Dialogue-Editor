@@ -66,6 +66,14 @@ public final class RowEdits {
         return text.substring(0, piece.start()) + replacement + text.substring(piece.end()) + tail;
     }
 
+    // expected is the number of variants the cell had when the edit was made
+    public static String addVariant(String cell, int expected, String added) {
+        String text = cell.replaceAll("\\s+$", "");
+        added = added.replaceAll("\\s+$", "");
+        if (text.isEmpty() || added.isEmpty() || variants(cell).size() != expected) throw new EditException("text no longer matches the file");
+        return text + VARIANT_SEPARATOR + added + cell.substring(text.length());
+    }
+
     // loader: \r dropped, trimmed, one option per line as id:text or order:id:text, # lines skipped
     public static List<OptionLine> options(String cell) {
         List<OptionLine> result = new ArrayList<>();

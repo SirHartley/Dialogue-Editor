@@ -19,7 +19,7 @@ final class TextEntry extends Entry {
     }
 
     // pickText hands back the list element itself, so identity finds the variant even when two read the same
-    private int index() {
+    int variant() {
         List<String> variants = shown.rule().getText();
         for (int i = 0; i < variants.size(); i++) {
             if (variants.get(i) == shown.raw()) return i;
@@ -35,7 +35,7 @@ final class TextEntry extends Entry {
     @Override
     String kind() {
         int count = shown.rule().getText().size();
-        int index = index();
+        int index = variant();
         return count > 1 && index >= 0 ? "Text " + (index + 1) + "/" + count : "Text";
     }
 
@@ -53,7 +53,7 @@ final class TextEntry extends Entry {
     String readOnly() {
         String reason = super.readOnly();
         if (reason != null) return reason;
-        return index() < 0 ? "The rule's text changed since this paragraph was shown" : null;
+        return variant() < 0 ? "The rule's text changed since this paragraph was shown" : null;
     }
 
     @Override
@@ -61,7 +61,7 @@ final class TextEntry extends Entry {
         String value = trimEnd(text);
         if (("\n" + value + "\n").contains(RowEdits.VARIANT_SEPARATOR)) throw error("A line with only OR splits the text, edit one variant at a time");
         List<String> variants = shown.rule().getText();
-        int index = index();
+        int index = variant();
         String old = shown.raw();
         String note = variants.size() > 1 ? "text variant " + (index + 1) : "text";
         stage(source, "text", cell -> RowEdits.replaceVariant(cell, index, old, value), note, true);

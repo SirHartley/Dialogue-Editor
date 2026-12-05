@@ -113,6 +113,37 @@ final class Ui {
         return panel;
     }
 
+    // fold arrow of a list row: points right while shut, down while open; takes the click before what lies under it
+    static void fold(CustomPanelAPI parent, float x, float y, float w, float h, boolean open, Runnable action) {
+        CustomPanelAPI panel = parent.createCustomPanel(w, h, new Canvas((pos, alpha) -> {
+            float left = Math.round(pos.getX() + 8f), top = Math.round(pos.getY() + pos.getHeight() / 2f) + 4f;
+            begin(base(), alpha);
+            GL11.glBegin(GL11.GL_TRIANGLES);
+            if (open) {
+                GL11.glVertex2f(left, top - 1f);
+                GL11.glVertex2f(left + 8f, top - 1f);
+                GL11.glVertex2f(left + 4f, top - 8f);
+            } else {
+                GL11.glVertex2f(left + 1f, top);
+                GL11.glVertex2f(left + 8f, top - 4f);
+                GL11.glVertex2f(left + 1f, top - 8f);
+            }
+            GL11.glEnd();
+            GL11.glEnable(GL11.GL_TEXTURE_2D);
+        }) {
+            @Override
+            public void processInput(List<InputEventAPI> events) {
+                if (pos == null) return;
+                for (InputEventAPI event : events) {
+                    if (event.isConsumed() || !event.isLMBDownEvent() && !event.isLMBUpEvent() || !pos.containsEvent(event)) continue;
+                    event.consume();
+                    if (event.isLMBDownEvent()) action.run();
+                }
+            }
+        });
+        parent.addComponent(panel).inTL(x, y);
+    }
+
     static void quad(float x, float y, float w, float h, Color c, float alpha) {
         if (w <= 0f || h <= 0f) return;
         begin(c, alpha);

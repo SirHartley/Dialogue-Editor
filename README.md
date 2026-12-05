@@ -36,7 +36,7 @@ Safe to add or remove during a campaign. Supports Version Checker.
 
 | Entry | What changes in the file |
 |---|---|
-| Text | The rule's Text cell. With `OR` variants, only the variant that was shown. An empty variant is removed. |
+| Text | The rule's Text cell. With `OR` variants, the variant that was shown; the arrow in front of the entry lists the others and a row that adds one. An empty variant is removed. |
 | AddText, AddTextSmall | The text argument of that line in the Script cell, with all its variants. |
 | Option | The label in the Options cell, or in the `SetOptionText` line that set it. |
 | Option colour | The `SetOptionColor` line for that option. Default removes it, a new colour adds one to the row that sets the label. Presets plus any value `SetOptionColor` takes (`r,g,b,a`, a faction id, a settings colour, a `$variable`). |
