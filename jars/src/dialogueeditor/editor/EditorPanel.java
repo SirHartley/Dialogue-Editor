@@ -60,6 +60,7 @@ public final class EditorPanel {
     static final float SET_W = 56f;
     private static final float MIN_COLOUR_W = 90f;
     private static final float TOGGLE_W = 80f;
+    private static final String NOT_LOADED = "Saved but not loaded: ";
     private static final float TAB_W = 112f;
     static final float TABLE_ROW_H = 20f;
     private static final float COLOUR_FIELD_H = 28f;
@@ -1005,7 +1006,7 @@ public final class EditorPanel {
         // the status line is one line: what went wrong stands first, the rest is in its tooltip
         List<String> lines = new ArrayList<>();
         for (String line : report) {
-            if (!line.startsWith("Saved ") && !line.startsWith("Loaded ")) lines.add(line);
+            if (line.startsWith(NOT_LOADED) || !line.startsWith("Saved ") && !line.startsWith("Loaded ")) lines.add(line);
         }
         for (String line : report) {
             if (!lines.contains(line)) lines.add(line);
@@ -1033,7 +1034,7 @@ public final class EditorPanel {
         List<String> report = new ArrayList<>();
         for (var path : paths.entrySet()) {
             if (!path.getValue().isEmpty()) {
-                report.add("Saved but not loaded: " + path.getValue() + " Fix the row and save again, the game keeps the rules it has.");
+                report.add(NOT_LOADED + path.getValue() + " Fix the row and save again, the game keeps the rules it has.");
                 continue;
             }
             try {
