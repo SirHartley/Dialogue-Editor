@@ -183,6 +183,7 @@ Use `rg --files jars/src/dialogueeditor` for the complete inventory.
 - An option whose id no row on `DialogOptionSelected` compares `$option` with gets Add row (`RuleFiles.answered`, one byte scan per selected row, plus the new rows that wait for Save). Options that Java code handles have no such row either and get the marker too.
 - New row, Duplicate and Add row put the row behind the selected row, in its file. When that mod is locked, or no row is selected, the row goes to the end of the same rules path in the mod marked "Go here" (`data/campaign/rules.csv` without a selected row); without such a mod the Mods tab opens. Rows added behind the same row keep the order they were made in.
 - The lean views do not read the step for this view: `EditorPanel.load` hands `read` the fired rules and the view reads them when it is shown (`shown`) or before a save (`saving`). The read looks rows up in the files and scans them for answered options, which cost about 70 ms per option click.
+- A newly selected row is scrolled into sight once (`restoreScroll`), so a step change or a new row never leaves the selection outside the list's window.
 - Nothing in this view changes the rules the game holds. Edits reach the game when Save loads the file again.
 - The wide panel starts at the left edge of the dialog's text panel and is as wide as text panel, gap and lean editor together (870 to 1110 px for the 500 px text panel); the lean views sit right of the text panel (`EditorPanel.place`).
 
