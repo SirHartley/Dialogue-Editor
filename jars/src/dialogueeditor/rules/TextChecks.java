@@ -60,7 +60,7 @@ public final class TextChecks {
             String paragraph = line.trim();
             if (paragraph.isEmpty() || paragraph.equals("OR")) continue;
             number++;
-            if (paragraph.length() > LONG) return "Paragraph " + number + " has " + paragraph.length() + " characters, the game's rarely pass " + LONG + ".";
+            if (paragraph.length() > LONG) return "Paragraph " + number + " has " + paragraph.length() + " characters, over " + LONG + ".";
         }
         return null;
     }

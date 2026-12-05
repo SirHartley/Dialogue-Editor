@@ -65,6 +65,7 @@ public final class EditorPanel {
     private static final float MIN_COLOUR_W = 90f;
     private static final float TOGGLE_W = 80f;
     private static final String NOT_LOADED = "Saved but not loaded: ";
+    private static final String LOAD_LEFT = " The game holds part of it until a later load or a restart.";
     private static final float TAB_W = 112f;
     static final float TABLE_ROW_H = 20f;
     private static final float COLOUR_FIELD_H = 28f;
@@ -663,7 +664,7 @@ public final class EditorPanel {
             } catch (RuntimeException ex) {
                 log.error("Dialogue editor: loading " + file.relative() + " again failed", ex);
                 bad = true;
-                message = "Loading " + file.relative() + " failed: " + loadReason(ex.getMessage()) + " The game holds only part of that file until a save loads it or a restart.";
+                message = "Loading " + file.relative() + " failed: " + loadReason(ex.getMessage()) + LOAD_LEFT;
             }
             DialogueTracker.reloaded();
         }
@@ -1243,15 +1244,17 @@ public final class EditorPanel {
             } catch (RuntimeException ex) {
                 log.error("Dialogue editor: loading " + path.getKey() + " again failed", ex);
                 DialogueTracker.reloaded();
-                report.add("Loading " + path.getKey() + " failed: " + loadReason(ex.getMessage()) + " The game holds only part of that file until a save loads it or a restart.");
+                report.add("Loading " + path.getKey() + " failed: " + loadReason(ex.getMessage()) + LOAD_LEFT);
             }
         }
         return report;
     }
 
-    // the loader lists every enabled mod's full path in its message; the log keeps it whole
+    // the loader names the path the status names already and lists every enabled mod's full path; the log keeps it whole
     private static String loadReason(String message) {
         if (message == null) return "";
-        return message.replaceAll("not found in \\[[^\\]]*\\]", "not found in the game or an enabled mod").replaceAll("\\[[^\\]]{60,}\\]", "[...]");
+        String reason = message.replaceFirst("^Error loading \\[[^\\]]*\\] resource, ", "")
+                .replaceAll("not found in \\[[^\\]]*\\]", "not found in the game or an enabled mod").replaceAll("\\[[^\\]]{60,}\\]", "[...]");
+        return reason.endsWith(".") ? reason : reason + ".";
     }
 }
