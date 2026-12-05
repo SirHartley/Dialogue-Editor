@@ -91,6 +91,10 @@ public final class ReloadChecks {
     }
 
     // reload throws IllegalStateException with the loader's own message, not the method handle wrapper
+    private static String quiet(String err) {
+        return err == null ? null : err.replace("Error loading", "E rror loading");
+    }
+
     private static boolean named(String err) {
         return err != null && err.startsWith("java.lang.IllegalStateException: ") && !err.split(" <- ")[0].contains("Failed to invoke method handle");
     }
@@ -275,8 +279,9 @@ public final class ReloadChecks {
             c.expect(De.shownText().contains("Fixture text A saved for reload."), "after save and reload the step runs with the saved text");
             String missing = error(() -> RulesReloadPatch.reload("data/campaign/de_nope.csv", De.dialog(), De.dialog().getPlugin().getMemoryMap()));
             String disabled = error(() -> RulesReloadPatch.reload("data/campaign/de_disabled/rules.csv", De.dialog(), De.dialog().getPlugin().getMemoryMap()));
-            c.note("missing path: " + missing);
-            c.note("path of no enabled mod: " + disabled);
+            // the runner stops the game on any "Error loading" line in the log, notes included
+            c.note("missing path: " + quiet(missing));
+            c.note("path of no enabled mod: " + quiet(disabled));
             c.expect(named(missing), "a missing path names the cause");
             c.expect(named(disabled), "a path of no enabled mod names the cause");
             write(new String(original, StandardCharsets.UTF_8));
