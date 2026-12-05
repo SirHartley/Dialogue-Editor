@@ -90,6 +90,11 @@ public final class ReloadChecks {
         }
     }
 
+    // reload throws IllegalStateException with the loader's own message, not the method handle wrapper
+    private static boolean named(String err) {
+        return err != null && err.startsWith("java.lang.IllegalStateException: ") && !err.split(" <- ")[0].contains("Failed to invoke method handle");
+    }
+
     private static String chain(Runnable r) {
         try {
             r.run();
@@ -268,8 +273,12 @@ public final class ReloadChecks {
         steps.add(c -> {
             De.click("Go to A", "de_a");
             c.expect(De.shownText().contains("Fixture text A saved for reload."), "after save and reload the step runs with the saved text");
-            c.note("missing path: " + error(() -> RulesReloadPatch.reload("data/campaign/de_nope.csv", De.dialog(), De.dialog().getPlugin().getMemoryMap())));
-            c.note("path of no enabled mod: " + error(() -> RulesReloadPatch.reload("data/campaign/de_disabled/rules.csv", De.dialog(), De.dialog().getPlugin().getMemoryMap())));
+            String missing = error(() -> RulesReloadPatch.reload("data/campaign/de_nope.csv", De.dialog(), De.dialog().getPlugin().getMemoryMap()));
+            String disabled = error(() -> RulesReloadPatch.reload("data/campaign/de_disabled/rules.csv", De.dialog(), De.dialog().getPlugin().getMemoryMap()));
+            c.note("missing path: " + missing);
+            c.note("path of no enabled mod: " + disabled);
+            c.expect(named(missing), "a missing path names the cause");
+            c.expect(named(disabled), "a path of no enabled mod names the cause");
             write(new String(original, StandardCharsets.UTF_8));
             c.eq(error(ReloadChecks::reload), null, "reload of the original file goes through");
             De.dialog().dismiss();
@@ -291,6 +300,7 @@ public final class ReloadChecks {
             write(good + (good.endsWith("\n") ? "" : nl(good)) + "de_b,DialogOptionSelected,$option == de_b,,Duplicate de_b text.,," + nl(good));
             String err = error(ReloadChecks::reload);
             c.note("duplicate id reload: " + err);
+            c.expect(named(err), "a duplicate id reload names the cause");
             String clickErr = error(() -> De.click("Leave", "de_leave"));
             c.note("click after the duplicate id reload: " + clickErr + ", dialog open " + (De.dialog() != null));
             write(good);
@@ -310,6 +320,7 @@ public final class ReloadChecks {
             long start = System.nanoTime();
             String err = chain(ReloadChecks::reload);
             c.note("lone = reload ended after " + String.format("%.1f", (System.nanoTime() - start) / 1e6) + " ms: " + err);
+            c.expect(named(err) && err.contains("Operators"), "a lone = reload names the rule error");
             write(good);
             c.eq(error(ReloadChecks::reload), null, "reload after the lone = goes through");
         });

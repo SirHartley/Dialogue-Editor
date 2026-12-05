@@ -24,7 +24,7 @@ public final class VariantChecks {
     private VariantChecks() {
     }
 
-    private static int textRow() {
+    static int textRow() {
         List<String> rows = De.rows();
         for (int i = 0; i < rows.size(); i++) {
             if (rows.get(i).startsWith("Text") && "de_var".equals(De.ruleId(i)) && !De.entries().get(i).getClass().getSimpleName().equals("VariantEntry")) return i;
@@ -32,7 +32,7 @@ public final class VariantChecks {
         return -1;
     }
 
-    private static List<Integer> variantRows() {
+    static List<Integer> variantRows() {
         List<Integer> out = new ArrayList<>();
         for (int i = 0; i < De.entries().size(); i++) {
             if (De.entries().get(i).getClass().getSimpleName().equals("VariantEntry")) out.add(i);
@@ -40,7 +40,7 @@ public final class VariantChecks {
         return out;
     }
 
-    private static int addRow() {
+    static int addRow() {
         List<String> rows = De.rows();
         for (int i : variantRows()) {
             if (rows.get(i).contains("Add variant")) return i;
@@ -48,7 +48,7 @@ public final class VariantChecks {
         return -1;
     }
 
-    private static double fold(int row) {
+    static double fold(int row) {
         Object entry = De.entries().get(row);
         long start = System.nanoTime();
         De.call(De.panel(), "fold", MethodType.methodType(void.class, De.editorClass("TextEntry")), entry);
