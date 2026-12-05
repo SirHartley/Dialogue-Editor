@@ -37,7 +37,7 @@ public final class JournalChecks {
 
     // files
 
-    private static RuleFiles.RuleFile file(String name) {
+    static RuleFiles.RuleFile file(String name) {
         String path = Global.getSettings().getModManager().getModSpec(De.CHECK_MOD).getPath();
         for (RuleFiles.RuleFile f : RuleFiles.files()) {
             boolean mine = f.path().toAbsolutePath().normalize().startsWith(java.nio.file.Paths.get(path).toAbsolutePath().normalize());
@@ -46,7 +46,7 @@ public final class JournalChecks {
         return null;
     }
 
-    private static byte[] read(String name) {
+    static byte[] read(String name) {
         try {
             return RuleFiles.read(file(name).path());
         } catch (Exception e) {
@@ -54,11 +54,11 @@ public final class JournalChecks {
         }
     }
 
-    private static String text(String name) {
+    static String text(String name) {
         return new String(read(name), StandardCharsets.UTF_8);
     }
 
-    private static void write(String name, byte[] bytes) {
+    static void write(String name, byte[] bytes) {
         try {
             RuleFiles.write(file(name), bytes);
         } catch (Exception e) {
@@ -67,7 +67,7 @@ public final class JournalChecks {
     }
 
     // a change made outside the game: the editor is not told
-    private static boolean outside(String name, String from, String to) {
+    static boolean outside(String name, String from, String to) {
         String now = text(name);
         if (!now.contains(from)) return false;
         write(name, now.replaceFirst(java.util.regex.Pattern.quote(from), java.util.regex.Matcher.quoteReplacement(to)).getBytes(StandardCharsets.UTF_8));
@@ -80,19 +80,24 @@ public final class JournalChecks {
         write(name, (now + (now.endsWith("\n") ? "" : nl) + row + nl).getBytes(StandardCharsets.UTF_8));
     }
 
-    private static String cell(String name, String row, String column) {
+    static String cell(String name, String row, String column) {
         String v = De.cell(dialogueeditor.rules.RulesCsv.parse(read(name)), row, column);
         return v == null ? null : v.replace("\r", "");
     }
 
-    private static void restoreFiles(Ctx c) {
+    static void keep() {
+        rulesBytes = read("rules.csv");
+        secondBytes = read("de_second.csv");
+    }
+
+    static void restoreFiles(Ctx c) {
         write("rules.csv", rulesBytes);
         write("de_second.csv", secondBytes);
         c.eq(error(() -> RulesReloadPatch.reload(RULES, null, null)), null, "rules.csv loads again");
         c.eq(error(() -> RulesReloadPatch.reload(SECOND, null, null)), null, "de_second.csv loads again");
     }
 
-    private static String error(Runnable r) {
+    static String error(Runnable r) {
         try {
             r.run();
             return null;
@@ -103,7 +108,7 @@ public final class JournalChecks {
 
     // journal
 
-    private static boolean journal() {
+    static boolean journal() {
         return Global.getSettings().fileExistsInCommon(FILE);
     }
 
@@ -122,7 +127,7 @@ public final class JournalChecks {
         return n;
     }
 
-    private static JSONArray list(String name) {
+    static JSONArray list(String name) {
         JSONObject json = json();
         return json == null || json.optJSONArray(name) == null ? new JSONArray() : json.optJSONArray(name);
     }
@@ -193,7 +198,7 @@ public final class JournalChecks {
 
     // editor
 
-    private static int opening() {
+    static int opening() {
         List<String> rows = De.rows();
         for (int i = 0; i < rows.size(); i++) {
             if (rows.get(i).startsWith("Text |") && rows.get(i).endsWith(" | null")) return i;
@@ -201,7 +206,7 @@ public final class JournalChecks {
         return -1;
     }
 
-    private static int option(String label) {
+    static int option(String label) {
         List<String> rows = De.rows();
         for (int i = 0; i < rows.size(); i++) {
             if (rows.get(i).startsWith("Option |") && rows.get(i).contains(label)) return i;
@@ -209,7 +214,7 @@ public final class JournalChecks {
         return -1;
     }
 
-    private static ButtonAPI exact(String text) {
+    static ButtonAPI exact(String text) {
         for (ButtonAPI b : De.buttons(De.root())) {
             if (text.equals(b.getText())) return b;
         }

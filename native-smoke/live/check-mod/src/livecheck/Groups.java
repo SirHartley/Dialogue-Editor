@@ -76,6 +76,9 @@ public final class Groups {
                 case "reloadfile":
                     all.addAll(JournalChecks.reloadFile());
                     break;
+                case "highlights":
+                    all.addAll(HighlightChecks.steps());
+                    break;
                 case "code":
                     all.addAll(CodeChecks.steps());
                     break;

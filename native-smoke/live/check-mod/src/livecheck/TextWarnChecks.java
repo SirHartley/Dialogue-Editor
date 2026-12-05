@@ -268,10 +268,10 @@ public final class TextWarnChecks {
             String longOne = words(584);
             Tools.type(field(), longOne);
             c.note("long paragraph: " + state());
-            c.eq(De.status(), "Paragraph 1 has " + longOne.length() + " characters, the game's rarely pass 500.", "a paragraph over 500 characters is named");
+            c.eq(De.status(), "Paragraph 1 has " + longOne.length() + " characters, over 500.", "a paragraph over 500 characters is named");
             String second = words(521);
             Tools.type(field(), "Short one.\n\n" + second);
-            c.eq(De.status(), "Paragraph 2 has " + second.length() + " characters, the game's rarely pass 500.", "the long paragraph is counted past empty lines");
+            c.eq(De.status(), "Paragraph 2 has " + second.length() + " characters, over 500.", "the long paragraph is counted past empty lines");
             Tools.type(field(), words(500));
             c.eq(warning(), null, "500 characters are not named");
             Tools.type(field(), longOne);
@@ -497,7 +497,7 @@ public final class TextWarnChecks {
             c.eq(De.status(), "Variant 2: odd number of quotes, one may not be closed.", "Advanced names the variant of the open quote");
             Tools.type(text, "Advanced text one.\nOR\n" + words(584));
             c.note("advanced long: " + De.status());
-            c.eq(De.status(), "Paragraph 2 has 584 characters, the game's rarely pass 500.", "Advanced names the long paragraph");
+            c.eq(De.status(), "Paragraph 2 has 584 characters, over 500.", "Advanced names the long paragraph");
             Tools.type(AdvancedChecks.field("id"), "");
             c.note("advanced id empty with a warning: " + De.status() + " " + tone());
             c.eq(De.status(), "A row needs an id.", "a red problem wins over the warning");
@@ -551,7 +551,8 @@ public final class TextWarnChecks {
             }
             c.note("missing path loader message: " + quiet(missing));
             String reason = loadReason(missing);
-            String line = "Loading data/campaign/de_gone.csv failed: " + reason + " The game holds only part of that file until a save loads it or a restart.";
+            String line = "Loading data/campaign/de_gone.csv failed: " + reason + " The game holds part of it until a later load or a restart.";
+            c.eq(reason, "not found in the game or an enabled mod.", "the reason names no path");
             c.note("missing path status line (loadReason of the loader message): " + quiet(line) + " (" + line.length() + " chars)");
             c.expect(reason.contains("not found in the game or an enabled mod"), "the mod path list is replaced");
             c.expect(!reason.contains("mods/") && !reason.contains("mods\\") && !reason.contains("starsector-core"), "no install or mod path is left in the reason");
