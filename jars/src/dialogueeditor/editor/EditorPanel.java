@@ -88,6 +88,8 @@ public final class EditorPanel {
     private String tokenWarning;
     private boolean tools;
     private boolean advanced;
+    // the Advanced view covers the dialog's text, so the editor is closed to read it and comes back as it was
+    private static boolean reopenAdvanced;
     private final float leanW;
     private final AdvancedView advancedView = new AdvancedView(this);
     private String targetId;
@@ -134,8 +136,10 @@ public final class EditorPanel {
         float h = Math.round(text.getHeight());
         root = Global.getSettings().createCustom(leanW, h, new Root());
         ((UIPanelAPI) dialog).addComponent(root);
+        advanced = reopenAdvanced;
         place();
         load(true);
+        if (advanced && status.isEmpty()) advancedView.status();
         rebuild();
     }
 
@@ -911,6 +915,7 @@ public final class EditorPanel {
         tools = toolsView;
         if (advanced != advancedView) {
             advanced = advancedView;
+            reopenAdvanced = advanced;
             place();
             if (advanced) this.advancedView.shown();
             if (advanced) this.advancedView.status();
