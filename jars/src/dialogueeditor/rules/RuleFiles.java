@@ -558,6 +558,14 @@ public final class RuleFiles {
         return sort == null || sort.isEmpty() ? mod.getName() : sort;
     }
 
+    // the file changed outside the editor; the next read takes it from disk
+    public static void forget(RuleFile file) {
+        vanillaBytes.remove(file.path());
+        names.remove(file.path());
+        heads.remove(file.path());
+        words.remove(file.path());
+    }
+
     private static byte[] vanilla(Path path) throws IOException {
         byte[] bytes = vanillaBytes.get(path);
         if (bytes == null) {

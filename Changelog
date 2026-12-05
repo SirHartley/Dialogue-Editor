@@ -33,4 +33,5 @@ Added - Advanced view: Apply names what stops a row loading, and the closest com
 Added - Save writes the edits into the mod's rules.csv and notes each edited row for review. Hover lists the files it will change.
 Added - Unsaved edits are kept over a crash or restart, the next session offers to restore them
 Added - Save loads changed conditions, scripts and new rows into the running game
+Added - Reload file: reads a rules file changed outside the game, drops edits that no longer match
 Note - Loading the game's own rules.csv again takes about 2 seconds

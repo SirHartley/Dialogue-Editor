@@ -63,8 +63,14 @@ abstract class Entry {
         }
         RuleAPI rule = rule();
         if (PendingEdits.restored(source)) state.append(SEP).append("edit from the last session, shows after Save");
-        else if (rule != null && !DialogueTracker.stale(rule) && !source.matches(rule.getTrigger(), rule.getText())) state.append(SEP).append("file changed since the game loaded it");
+        else if (changedOnDisk()) state.append(SEP).append("file changed since the game loaded it");
         return state.toString();
+    }
+
+    // the file's row is not the rule the game runs, and no staged edit explains it
+    boolean changedOnDisk() {
+        RuleAPI rule = rule();
+        return source != null && rule != null && !DialogueTracker.stale(rule) && !PendingEdits.restored(source) && !source.matches(rule.getTrigger(), rule.getText());
     }
 
     boolean blocked() {
