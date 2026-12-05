@@ -87,7 +87,7 @@ public final class TokenChecks {
     }
 
     private static String tokenWarning() {
-        return (String) De.get(De.panel(), "tokenWarning", String.class);
+        return (String) De.get(De.panel(), "fieldWarning", String.class);
     }
 
     private static void inBounds(Ctx c, String where) {
