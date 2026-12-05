@@ -117,15 +117,12 @@ public final class RowEdits {
         return rows;
     }
 
-    // rows without id and label are left out; kept lines go last
+    // rows without id and label are left out; kept lines stay where they stand
     public static String optionsCell(List<OptionRow> rows) {
         List<String> lines = new ArrayList<>();
         for (OptionRow row : rows) {
-            if (row.raw() != null || row.id().isEmpty() && row.text().isEmpty()) continue;
-            lines.add((row.order().isEmpty() ? "" : row.order() + ":") + row.id() + ":" + row.text());
-        }
-        for (OptionRow row : rows) {
             if (row.raw() != null) lines.add(row.raw());
+            else if (!row.id().isEmpty() || !row.text().isEmpty()) lines.add((row.order().isEmpty() ? "" : row.order() + ":") + row.id() + ":" + row.text());
         }
         return String.join("\n", lines);
     }

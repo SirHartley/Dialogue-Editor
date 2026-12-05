@@ -44,6 +44,7 @@ final class AdvancedView {
     private static final float ADD_W = 76f;
     private static final float MARK = 16f;
     private static final float BAR_W = 4f;
+    private static final float TRIGGER_X = 54f;
 
     // a row of the list: one the step fired, one saved from here in this step, or one that waits for Save
     private static final class Row {
@@ -84,6 +85,11 @@ final class AdvancedView {
         }
     }
 
+    // a # line of the options cell and the option line it stands behind, null for the top of the cell
+    private record Kept(RowEdits.OptionRow line, OptionFields behind) {
+
+    }
+
     // fresh: the line was added in the form and never had an id
     private record OptionFields(MultilineTextField order, MultilineTextField id, MultilineTextField label, boolean fresh) {
 
@@ -103,7 +109,7 @@ final class AdvancedView {
     private final Map<String, MultilineTextField> fields = new LinkedHashMap<>();
     private final Map<String, String> shown = new HashMap<>();
     private final List<OptionFields> options = new ArrayList<>();
-    private final List<RowEdits.OptionRow> skipped = new ArrayList<>();
+    private final List<Kept> skipped = new ArrayList<>();
     private String optionsShown = "";
     private int optionTop;
     private Set<String> unanswered = new HashSet<>();
@@ -214,9 +220,10 @@ final class AdvancedView {
             fields.put(column, field);
             shown.put(column, field.getText());
         }
+        OptionFields before = null;
         for (RowEdits.OptionRow option : RowEdits.optionRows(row.cell("options"))) {
-            if (option.raw() != null) skipped.add(option);
-            else options.add(option(option, false));
+            if (option.raw() != null) skipped.add(new Kept(option, before));
+            else options.add(before = option(option, false));
         }
         if (!row.locked()) options.add(option(new RowEdits.OptionRow("", "", "", null), true));
         optionsShown = optionsCell();
@@ -345,10 +352,15 @@ final class AdvancedView {
 
     private String optionsCell() {
         List<RowEdits.OptionRow> lines = new ArrayList<>();
+        for (Kept kept : skipped) {
+            if (kept.behind() == null) lines.add(kept.line());
+        }
         for (OptionFields line : options) {
             if (!dropped(line)) lines.add(new RowEdits.OptionRow(line.order().getText().trim(), line.id().getText(), line.label().getText(), null));
+            for (Kept kept : skipped) {
+                if (kept.behind() == line) lines.add(kept.line());
+            }
         }
-        lines.addAll(skipped);
         return RowEdits.optionsCell(lines);
     }
 
@@ -554,16 +566,15 @@ final class AdvancedView {
     private void buildForm(CustomPanelAPI p, float x, float y, float w, float bottom, boolean wide) {
         float fx = x + LABEL_W;
         float fw = w - LABEL_W;
-        // the narrow trigger box holds DialogOptionSelected and OpenInteractionDialog whole
-        float idW = wide ? 200f : 130f;
-        float triggerW = wide ? 200f : 160f;
-        float triggerX = wide ? 54f : 46f;
         boolean copy = picked.source != null && ModLocks.locked(picked.source.file().modId());
+        float bw = copy ? Ui.buttonWidth("Copy to my mod") : EditorPanel.SMALL_W;
+        // the narrow form has no room for file and line beside a trigger box that holds DialogOptionSelected and OpenInteractionDialog whole; the list's tooltip has them
+        float triggerW = wide ? 200f : 176f;
+        float idW = wide ? 200f : fw - bw - 12f - TRIGGER_X - 16f - triggerW;
         label(p, x, y, FIELD_H, "Id", null);
         float tx = fx + idW + 16f;
-        Ui.text(p, tx, y, triggerX - 4f, FIELD_H, "Trigger", Ui.INS15, Ui.gray(), Alignment.LMID);
-        float bw = copy ? Ui.buttonWidth("Copy to my mod") : EditorPanel.SMALL_W;
-        float sx = tx + triggerX + triggerW + 12f;
+        Ui.text(p, tx, y, TRIGGER_X - 4f, FIELD_H, "Trigger", Ui.INS15, Ui.gray(), Alignment.LMID);
+        float sx = tx + TRIGGER_X + triggerW + 12f;
         float sw = x + w - bw - 12f - sx;
         if (sw >= 56f && picked.file() != null) {
             String line = picked.source != null && picked.source.line() > 0 ? "line " + picked.source.line() : "new row";
@@ -600,12 +611,12 @@ final class AdvancedView {
         label(p, x, conditionsY, 20f, "Conditions", score < 0 ? null : "score " + score);
         label(p, x, scriptY, 20f, "Script", null);
         label(p, x, textY, 20f, "Text", variants > 1 ? variants + " variants" : null);
-        label(p, x, optionsY, 20f, "Options", String.valueOf(count));
+        label(p, x, optionsY, OPTION_H, "Options", String.valueOf(count));
 
         // the field with the focus goes in last: its token list draws over the fields added before it and takes their clicks
         List<Runnable> last = new ArrayList<>();
         place(p, fields.get("id"), fx, y, idW, FIELD_H, last);
-        place(p, fields.get("trigger"), tx + triggerX, y, triggerW, FIELD_H, last);
+        place(p, fields.get("trigger"), tx + TRIGGER_X, y, triggerW, FIELD_H, last);
         place(p, fields.get("conditions"), fx, conditionsY, fw, small, last);
         place(p, fields.get("script"), fx, scriptY, fw, scriptH, last);
         place(p, fields.get("text"), fx, textY, fw, small, last);
@@ -614,7 +625,8 @@ final class AdvancedView {
     }
 
     private static void label(CustomPanelAPI p, float x, float y, float h, String name, String note) {
-        Ui.text(p, x, y + (h == FIELD_H ? 0f : 2f), LABEL_W - 8f, h, name, Ui.INS15, Ui.gray(), Alignment.LMID);
+        // beside a one line box the label is centred in the box's height, beside a text box it stands at the first line
+        Ui.text(p, x, y + (h > 20f ? 0f : 2f), LABEL_W - 8f, h, name, Ui.INS15, Ui.gray(), Alignment.LMID);
         if (note != null) Ui.text(p, x, y + 21f, LABEL_W - 8f, 20f, note, Ui.INS15, Ui.gray(), Alignment.LMID);
     }
 

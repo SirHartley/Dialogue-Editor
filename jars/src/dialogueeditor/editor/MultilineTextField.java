@@ -849,8 +849,8 @@ public class MultilineTextField implements CustomUIPanelPlugin {
     }
 
     private float textTop() {
-        // lines are drawn 1 px under textTop
-        float drop = compact ? Math.max(0f, (float) Math.floor((position.getHeight() - fontSize) / 2f) - padY - 1f) : 0f;
+        // measured in game against a label centred in the same height: 2 px in a 24 px box, 1 px in a 22 px box
+        float drop = compact ? Math.max(0f, (float) Math.floor((position.getHeight() - fontSize) / 2f) - padY) : 0f;
         return position.getY() + position.getHeight() - padY - drop;
     }
 

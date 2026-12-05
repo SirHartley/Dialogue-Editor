@@ -134,7 +134,7 @@ public final class RulesCsvChecks {
         List<RowEdits.OptionRow> rows = RowEdits.optionRows(cell);
         require(rows.size() == 3 && rows.get(0).id().equals("opt1") && rows.get(0).order().isEmpty() && rows.get(0).text().equals("Go there"), "option row without order");
         require("#hidden:x".equals(rows.get(1).raw()) && rows.get(2).order().equals("10") && rows.get(2).id().equals("opt2") && rows.get(2).text().equals("Stay"), "comment line kept, ordered row");
-        require(RowEdits.optionsCell(rows).equals("opt1:Go there\n10:opt2:Stay\n#hidden:x"), "cell from rows, kept lines last");
+        require(RowEdits.optionsCell(rows).equals("opt1:Go there\n#hidden:x\n10:opt2:Stay"), "cell from rows, kept lines in place");
         List<RowEdits.OptionRow> edited = new ArrayList<>(List.of(new RowEdits.OptionRow("", "a", "Go", null), new RowEdits.OptionRow("", "", "", null), new RowEdits.OptionRow("2", "b", "Stay: here", null)));
         require(RowEdits.optionsCell(edited).equals("a:Go\n2:b:Stay: here"), "a row without id and label is left out");
         require(RowEdits.optionRows("1:b:Stay: here").get(0).text().equals("Stay: here") && RowEdits.optionRows("lone").get(0).id().equals("lone"), "rows the loader refuses keep their text");
