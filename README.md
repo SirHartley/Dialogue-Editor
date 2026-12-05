@@ -10,6 +10,8 @@ Each entry names the mod it comes from, and the strip under the text field shows
 
 Under **Tools**, the **Trace** tab lists every rule the current step fired, in order, with its trigger, mod and score, also rules that showed no text. Hover a row to see the rows on the same trigger that did not fire: a lower score, or the first condition that fails. Conditions are checked against the memory as it is now, and conditions that run a command are not checked. **Open** shows the selected row in the Edit view.
 
+The **Memory** tab lists the keys of one memory of the dialog (local, entity, market, faction, global, player) with value and expiry. Type to filter. Select a key to change its value with **Set** or remove it with **Unset**; a full `$name` that is not set yet gets a row of its own. Back keeps what you set here, so a step can be run again with it.
+
 **Back** returns the dialog to the step before the last option click and runs it again, with its text, options and rules memory, so you can edit text from earlier in the conversation. The history lasts until the dialog closes.
 
 ## Requirements

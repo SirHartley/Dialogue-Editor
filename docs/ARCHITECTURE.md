@@ -22,6 +22,8 @@ Technical routing for the current implementation, checked against game `0.98.5a-
 | A lock, the copy target or the vanilla warning is not remembered | `editor/ModLocks` (`saves/common/dialogueeditor_locks.json`); `editor/EditorPanel.warnVanilla` -> `editor/VanillaWarning` |
 | Trace tab misses a rule, shows a wrong score or a wrong reason in the popup | `tracking/DialogueTracker.fired` (filled by `RulePickPatch`, emptied by `newStep`) -> `editor/Trace.fired` / `rivals` -> `rules/RuleFiles.onTrigger` -> `rules/RulesCsv.rowsWith`; conditions run through `editor/LiveRules.condition` / `passes`; [trace contract](#trace) |
 | Open in the Tools view picks the wrong entry or adds none | `editor/EditorPanel.open` -> `editor/RuleTextEntry.of` |
+| Memory tab shows a wrong value or expiry, or Back drops a value set there | `editor/MemoryTab` (the dialog plugin's memory map through `editor/LiveRules.memory`) -> `tracking/ConversationHistory.outside`; [memory tab contract](#memory-tab) |
+| A Tools tab loses its scroll place or its field loses the typed text on a rebuild | `editor/ToolTab` (`keepScroll` / `restoreScroll` from `EditorPanel.rebuild`); a tab keeps its fields as members and adds them again on each build |
 | Mods tab lists the wrong mods | `editor/EditorPanel.buildMods` -> `rules/RuleFiles.mods` |
 | An entry names the wrong mod, file or line, or misses a copy that did not load | `editor/EditorPanel.load` -> `rules/RuleFiles.find` -> `rules/RuleFiles.files` (merge order) -> `rules/RulesCsv.rows` -> `rules/RulesIndex.pick`; [rules merge contract](#rules-merge) |
 | An entry says the file changed since the game loaded it | `editor/Entry.state` -> `rules/RuleFiles.Source.matches` -> `rules/RulesIndex.matches` (trigger and text of the file row against the loaded rule) |
@@ -92,7 +94,7 @@ Use `rg --files jars/src/dialogueeditor` for the complete inventory.
 | File | Owner / connection |
 |---|---|
 | `editor/EditorHotkey.java` | Ctrl+E while an interaction dialog is open |
-| `editor/EditorPanel.java` | The overlay: builds the entry list from the tracker and the rules files; title with the `?` help icon, step strip with Back, list (kind, preview, source mod), text field, colour row, entry strip with Apply or Copy to my mod, status line, bottom row with the Edit / Tools toggle, Close and Save; the Tools view holds the Mods tab; shows the vanilla warning once; reloads on the frame after an option click |
+| `editor/EditorPanel.java` | The overlay: builds the entry list from the tracker and the rules files; title with the `?` help icon, step strip with Back, list (kind, preview, source mod), text field, colour row, entry strip with Apply or Copy to my mod, status line, bottom row with the Edit / Tools toggle, Close and Save; the Tools view holds the tab bar, the Trace and Mods tabs, and one `ToolTab` per other tab; shows the vanilla warning once; reloads on the frame after an option click |
 | `editor/Entry.java` | Base of one editable thing: kind, preview, raw text, source mod, read only reason, `state` (mod, file and line, read only, dropped copies, file changed, or the reason in red), `apply`, and `stage`, which runs the change on the cell as loaded before it is queued |
 | `editor/TextEntry.java` | One variant of a rule's text cell; live edit sets the rule's text list and the label |
 | `editor/CommandTextEntry.java` | The argument of an `AddText` or `AddTextSmall` line, all variants; live edit sets the command token and the label |
@@ -102,9 +104,11 @@ Use `rg --files jars/src/dialogueeditor` for the complete inventory.
 | `editor/ModLocks.java` | Locked mod ids (and the game), the copy target and the warning flag, read from and written to `saves/common` |
 | `editor/VanillaWarning.java` | The warning popup: `InteractionDialogAPI.showCustomDialog` with one button |
 | `editor/Trace.java` | `fired` (the step's rules with source and score) and `rivals` (the rows on a fired rule's trigger that did not fire, each with its score, its first failed condition or "command, not checked") |
+| `editor/ToolTab.java` | Base of a Tools tab built outside `EditorPanel`: `build`, `stepChanged`, `advance`, the scroll list with its kept offset, selectable rows |
+| `editor/MemoryTab.java` | Memory tab: scope toggles, filter, key table (value, expiry), strip with value field, Set and Unset |
 | `editor/RuleTextEntry.java` | A text variant of a row that is not on screen, opened from the Tools view; live edit sets the rule's text list when the rule is in memory |
 | `editor/Tokens.java` | The `$names` of the selected entry's dialog: `of` (generator tokens, printing memory keys), `match` (the list for what is typed), `spans` (known and unknown names in a text), `unknown` (status line with the closest name) |
-| `editor/MultilineTextField.java` | Copy of Illustrated.Entities' text field with `$` and `%` allowed. With `tokens(...)` it draws `$names` in their colour and shows the token list under the caret; `onEdit` and `onApply` (Ctrl+Enter) call back into the panel |
+| `editor/MultilineTextField.java` | Copy of Illustrated.Entities' text field with `$` and `%` allowed. With `tokens(...)` it draws `$names` in their colour and shows the token list under the caret; `onEdit` and `onApply` (Ctrl+Enter) call back into the panel; `oneLine` makes Enter run an action, `hint` shows gray text while empty |
 | `editor/Ui.java` | Colours, painted panels that run `Runnable` buttons, fitted labels (`line` adds the full text as tooltip when cut), heading, help icon, bordered strip, rule, table head, buttons, area toggle, checkbox |
 
 ## Contracts
@@ -131,6 +135,7 @@ Use `rg --files jars/src/dialogueeditor` for the complete inventory.
 - `init` runs `updateMemory` and fires the opening trigger only outside embedded mode, so an embedded plugin has no opening step: in a fleet's comm link the fleet plugin fires `OpenCommLink` on its delegate itself, and the first reply is the earliest step. Back to the opening clears the options and calls `init`. `ReinitDialog` runs `init` inside a click; that opening is part of the click's step, since Back to the click would run `ReinitDialog` again and land on the same step.
 - `FAILSAFE_LEAVE`, `DumpMemory.OPTION_ID`, dev menu options and option data that is not a `String` are not steps.
 - A step journals memory changes instead of copying memory: the first change to a key in any memory while the step is current records the key as it was (present, value, expire, required links). Copying all keys per click took over a second with 20000 global keys, mostly in `getExpire`, which walks the expire list. Back undoes the current step's journal, then the earlier step's: removes the recorded keys' links, unsets the keys that were absent, sets the others with their expire, adds the links. Values are references, so an object changed in place keeps its change.
+- `outside` runs a change made by hand (the Memory tab) without journaling it and writes the key's new state over every step's journal entry for it, so Back keeps the change.
 - `Memory.unset` (vanilla's only `MemoryAPI` class, `DoNotObfuscate`) removes a dependent's required links before it unsets the dependent through itself, so a key removed that way comes back from Back without its links.
 - Back also sets the target's active person and calls `notifyActivePersonChanged`. Anything else a script did (cargo, credits, fleets, reputation, the visual panel) stays.
 - The rules plugin is not always the dialog's plugin: `FleetInteractionDialogPluginImpl` runs a fleet's comm link through an embedded `conversationDelegate` (a new one per comm link), and `PaginatedOptions` and `BarCMD` set themselves as the dialog's plugin during a step. Back refuses when the current and the earlier step ran in different rules plugins, or when the option entries differ from the ones the last step ended with (`getSavedOptionList` keeps the entries; `setOptionText` and `setOptionColor` change them in place). It sets the dialog's plugin back to the one the step started with, and for a comm link step sets the static `FleetInteractionDialogPluginImpl.inConversation` again, since cutting the link clears it and the fleet plugin forwards clicks only while it is set.
@@ -172,6 +177,14 @@ Read in `com.fs.starfarer.campaign.rules.Rules`, the merged spreadsheet loader i
 - Conditions are checked when the popup opens, against the memory as it is then, after the step's scripts ran. A row can therefore show as passing although it lost when the trigger fired. Lines that run a command class, and lines with `++` or `--`, are not run.
 - A score is the sum of the line scores (1, or the `score:N` at the line's end), as `Rules.getBestMatching` adds them.
 - `DialogOptionSelected` holds most rows of the game (about 0.6 s to read them all), so only rows with `$option == <the clicked id>` are read: the option id is a second needle.
+
+### Memory tab
+
+- The scopes are the entries of the rules plugin's memory map (`RuleBasedInteractionDialogPluginImpl.updateMemory`): `local` is the active person's memory when there is one, else the target's; `entity`, `personFaction`, `sourceMarket` and `mission` are only in the map when they apply.
+- `Memory.getExpire` returns -1 for a key without expiry and the days left otherwise. Expiry only counts down while the campaign runs, so 0 days ends when the dialog closes.
+- A rules script stores every assigned value as the text it was written as (`$x = true` holds the String `true`); values set from Java keep their type. Set keeps the type the key has (Boolean, Float, Double, Integer, Long, else text) and its expiry; a key that is not set gets text. Other values can only be unset.
+- Set and Unset run through `ConversationHistory.outside`: the change is not journaled, and every step that journaled the key gets the new state as its "before", so Back does not undo it.
+- At most 100 keys are listed; global memory holds thousands in a long game.
 
 ### Tokens
 

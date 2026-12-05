@@ -39,24 +39,24 @@ public final class EditorPanel {
     // illustrated entities' custom visual panels are 600 wide
     private static final float WIDTH = 600f;
     private static final float MARGIN = 10f;
-    private static final float GAP = 8f;
+    static final float GAP = 8f;
     private static final float SECTION = 16f;
-    private static final float LINE_H = 20f;
+    static final float LINE_H = 20f;
     private static final float ROW_H = 22f;
-    private static final float ROW_GAP = 4f;
+    static final float ROW_GAP = 4f;
     private static final float STEP_H = 32f;
-    private static final float ENTRY_H = 54f;
-    private static final float PAD = 8f;
+    static final float ENTRY_H = 54f;
+    static final float PAD = 8f;
     private static final float BUTTON_GAP = 6f;
-    private static final float SMALL_W = 68f;
+    static final float SMALL_W = 68f;
     private static final float SAVE_W = 96f;
     private static final float SOURCE_W = 110f;
     private static final float MIN_FIELD_H = 40f;
-    private static final float SET_W = 56f;
+    static final float SET_W = 56f;
     private static final float MIN_COLOUR_W = 90f;
     private static final float TOGGLE_W = 80f;
     private static final float TAB_W = 112f;
-    private static final float TABLE_ROW_H = 20f;
+    static final float TABLE_ROW_H = 20f;
     private static final float COLOUR_FIELD_H = 28f;
     private static final String[] PRESETS = {null, "highlight", "good", "bad", "gray", "story"};
 
@@ -84,8 +84,10 @@ public final class EditorPanel {
     private String targetId;
     private TooltipMakerAPI modsElement;
     private float modsOffset;
-    private static final String[] TABS = {"Trace", "Mods"};
+    private static final String[] TABS = {"Trace", "Memory", "Mods"};
+    private final ToolTab[] toolTabs = {null, new MemoryTab(this), null};
     private int tab;
+    private boolean memoryChanged;
     private List<Trace.Fired> fired = new ArrayList<>();
     private final Map<Integer, Trace.Rivals> rivals = new HashMap<>();
     private int firedSelected = -1;
@@ -163,6 +165,7 @@ public final class EditorPanel {
                 Entry entry = selectedEntry();
                 if (entry != null && !tools && entry.readOnly() == null) apply();
             }
+            if (tools && toolTabs[tab] != null) toolTabs[tab].advance(amount);
             if (dirty) rebuild();
         }
     }
@@ -283,6 +286,25 @@ public final class EditorPanel {
         statusColor = color;
     }
 
+    InteractionDialogAPI dialog() {
+        return dialog;
+    }
+
+    // the panel is built again after this frame's input
+    void redraw() {
+        dirty = true;
+    }
+
+    void status(String text, Color color) {
+        setStatus(text, color);
+        dirty = true;
+    }
+
+    // the token list shows memory values, so it is read again when the Edit view comes back
+    void memoryChanged() {
+        memoryChanged = true;
+    }
+
     // a name nothing knows is named in the status line and blocks nothing; runs per edit and when the caret leaves a name, so the panel is only built again when the line changes
     private void warnTokens() {
         String warning = field == null ? null : tokens.unknown(field.getText(), field.typing());
@@ -297,6 +319,9 @@ public final class EditorPanel {
         if (listElement != null && listElement.getExternalScroller() != null) listOffset = listElement.getExternalScroller().getYOffset();
         if (modsElement != null && modsElement.getExternalScroller() != null) modsOffset = modsElement.getExternalScroller().getYOffset();
         if (traceElement != null && traceElement.getExternalScroller() != null) traceOffset = traceElement.getExternalScroller().getYOffset();
+        for (ToolTab toolTab : toolTabs) {
+            if (toolTab != null) toolTab.keepScroll();
+        }
         listElement = null;
         modsElement = null;
         traceElement = null;
@@ -311,9 +336,12 @@ public final class EditorPanel {
         restoreScroll(listElement, listOffset);
         restoreScroll(modsElement, modsOffset);
         restoreScroll(traceElement, traceOffset);
+        for (ToolTab toolTab : toolTabs) {
+            if (toolTab != null) toolTab.restoreScroll();
+        }
     }
 
-    private static void restoreScroll(TooltipMakerAPI element, float offset) {
+    static void restoreScroll(TooltipMakerAPI element, float offset) {
         ScrollPanelAPI scroller = element == null ? null : element.getExternalScroller();
         if (scroller == null) return;
         float max = Math.max(0f, element.getHeightSoFar() - element.getPosition().getHeight());
@@ -426,7 +454,8 @@ public final class EditorPanel {
         y += Ui.BUTTON_H;
         Ui.rule(p, x, y, w);
         y += 9f;
-        if (tab == 0) buildTrace(p, x, y, w, bottom);
+        if (toolTabs[tab] != null) toolTabs[tab].build(p, x, y, w, bottom);
+        else if (tab == 0) buildTrace(p, x, y, w, bottom);
         else buildMods(p, x, y, w, bottom);
     }
 
@@ -700,6 +729,13 @@ public final class EditorPanel {
 
     private void view(boolean toolsView) {
         tools = toolsView;
+        Entry entry = selectedEntry();
+        if (!tools && memoryChanged && field != null && entry != null) {
+            tokens = Tokens.of(entry.ruleId, dialog);
+            field.tokens(tokens, root.getPosition());
+            warnTokens();
+        }
+        if (!tools) memoryChanged = false;
         rebuild();
     }
 

@@ -88,6 +88,9 @@ public class MultilineTextField implements CustomUIPanelPlugin {
     private Runnable onApply;
     private List<Tokens.Span> spans = List.of();
     private int typingShown = -1;
+    private boolean oneLine;
+    private Runnable onEnter;
+    private Run hint;
 
     private boolean listOpen;
     private int listFrom;
@@ -151,6 +154,27 @@ public class MultilineTextField implements CustomUIPanelPlugin {
     // ctrl+enter; runs inside processInput
     void onApply(Runnable onApply) {
         this.onApply = onApply;
+    }
+
+    // a field of one line: enter runs the action, pasted line breaks become spaces
+    void oneLine(Runnable onEnter) {
+        oneLine = true;
+        this.onEnter = onEnter;
+    }
+
+    // gray text shown while the field is empty
+    void hint(String text) {
+        hint = run(0f, 0, text, GRAY);
+    }
+
+    // laid out again on the next input or frame
+    void setText(String s) {
+        text.setLength(0);
+        text.append(clean(s));
+        cursor = text.length();
+        anchor = cursor;
+        scroll = 0f;
+        layoutWidth = -1f;
     }
 
     public boolean isFocused() {
@@ -334,7 +358,10 @@ public class MultilineTextField implements CustomUIPanelPlugin {
             }
             case Keyboard.KEY_TAB -> {
             }
-            case Keyboard.KEY_RETURN, Keyboard.KEY_NUMPADENTER -> insert("\n");
+            case Keyboard.KEY_RETURN, Keyboard.KEY_NUMPADENTER -> {
+                if (!oneLine) insert("\n");
+                else if (onEnter != null) onEnter.run();
+            }
             case Keyboard.KEY_BACK -> {
                 if (hasSelection()) replace(selectionStart(), selectionEnd(), "", false);
                 else replace(ctrl ? wordLeft(cursor) : cursor - 1, cursor, "", false);
@@ -620,7 +647,8 @@ public class MultilineTextField implements CustomUIPanelPlugin {
     private String clean(String s) {
         StringBuilder out = new StringBuilder();
         for (char c : normalize(s).toCharArray()) {
-            if (c == '\n' || isValidChar(c)) out.append(c);
+            if (c == '\n' && oneLine) out.append(' ');
+            else if (c == '\n' || isValidChar(c)) out.append(c);
         }
         return out.toString();
     }
@@ -799,6 +827,7 @@ public class MultilineTextField implements CustomUIPanelPlugin {
         for (int i = first; i <= last; i++) {
             for (Run run : drawn(i)) draw(run, textLeft(), textTop() + scroll - i * lineHeight - 1f);
         }
+        if (hint != null && text.length() == 0) draw(hint, textLeft(), textTop() - 1f);
 
         if (focused && blink < BLINK_TIME) {
             int line = lineOf(cursor);

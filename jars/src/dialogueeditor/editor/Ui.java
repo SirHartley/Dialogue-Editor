@@ -30,6 +30,7 @@ final class Ui {
     static final String INS15 = Fonts.DEFAULT_SMALL;
     static final String ORB12 = Fonts.ORBITRON_12;
     static final Color GREEN = new Color(50, 130, 0);
+    static final Color RED = new Color(160, 30, 20);
 
     private Ui() {
     }
