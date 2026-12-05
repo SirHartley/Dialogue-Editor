@@ -85,6 +85,11 @@ final class AdvancedView {
         }
     }
 
+    // a # line of the options cell and the option line it stands behind, null for the top of the cell
+    private record Kept(RowEdits.OptionRow line, OptionFields behind) {
+
+    }
+
     // fresh: the line was added in the form and never had an id
     private record OptionFields(MultilineTextField order, MultilineTextField id, MultilineTextField label, boolean fresh) {
 
@@ -104,7 +109,7 @@ final class AdvancedView {
     private final Map<String, MultilineTextField> fields = new LinkedHashMap<>();
     private final Map<String, String> shown = new HashMap<>();
     private final List<OptionFields> options = new ArrayList<>();
-    private final List<RowEdits.OptionRow> skipped = new ArrayList<>();
+    private final List<Kept> skipped = new ArrayList<>();
     private String optionsShown = "";
     private int optionTop;
     private Set<String> unanswered = new HashSet<>();
@@ -215,9 +220,10 @@ final class AdvancedView {
             fields.put(column, field);
             shown.put(column, field.getText());
         }
+        OptionFields before = null;
         for (RowEdits.OptionRow option : RowEdits.optionRows(row.cell("options"))) {
-            if (option.raw() != null) skipped.add(option);
-            else options.add(option(option, false));
+            if (option.raw() != null) skipped.add(new Kept(option, before));
+            else options.add(before = option(option, false));
         }
         if (!row.locked()) options.add(option(new RowEdits.OptionRow("", "", "", null), true));
         optionsShown = optionsCell();
@@ -346,10 +352,15 @@ final class AdvancedView {
 
     private String optionsCell() {
         List<RowEdits.OptionRow> lines = new ArrayList<>();
+        for (Kept kept : skipped) {
+            if (kept.behind() == null) lines.add(kept.line());
+        }
         for (OptionFields line : options) {
             if (!dropped(line)) lines.add(new RowEdits.OptionRow(line.order().getText().trim(), line.id().getText(), line.label().getText(), null));
+            for (Kept kept : skipped) {
+                if (kept.behind() == line) lines.add(kept.line());
+            }
         }
-        lines.addAll(skipped);
         return RowEdits.optionsCell(lines);
     }
 
