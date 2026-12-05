@@ -85,12 +85,50 @@ public final class RulesCsv {
 
     // the header and the rows whose first cell names one of the ids; walks the bytes with the loader's quote rules and builds cells only for those rows
     public static RulesCsv rows(byte[] b, Collection<String> ids) {
+        int longest = 0;
+        for (String id : ids) longest = Math.max(longest, id.getBytes(StandardCharsets.UTF_8).length);
+        int limit = longest;
+        return pick(b, (start, end, firstEnd) -> wanted(b, start, firstEnd, limit, ids));
+    }
+
+    // the header and the rows that hold every needle somewhere in their bytes; the caller checks the cells
+    public static RulesCsv rowsWith(byte[] b, List<String> needles) {
+        List<byte[]> wanted = new ArrayList<>();
+        for (String needle : needles) wanted.add(needle.getBytes(StandardCharsets.UTF_8));
+        return pick(b, (start, end, firstEnd) -> {
+            for (byte[] needle : wanted) {
+                if (!holds(b, start, end, needle)) return false;
+            }
+            return true;
+        });
+    }
+
+    private interface RowTest {
+
+        boolean wanted(int start, int end, int firstEnd);
+    }
+
+    // ascii letters match in either case
+    private static boolean holds(byte[] b, int start, int end, byte[] needle) {
+        outer:
+        for (int i = start; i <= end - needle.length; i++) {
+            for (int j = 0; j < needle.length; j++) {
+                if (lower(b[i + j]) != lower(needle[j])) continue outer;
+            }
+            return true;
+        }
+        return needle.length == 0;
+    }
+
+    private static byte lower(byte c) {
+        return c >= 'A' && c <= 'Z' ? (byte) (c + 32) : c;
+    }
+
+    private static RulesCsv pick(byte[] b, RowTest test) {
         int at = b.length >= 3 && (b[0] & 0xff) == 0xef && (b[1] & 0xff) == 0xbb && (b[2] & 0xff) == 0xbf ? 3 : 0;
         while (at < b.length && b[at] != '\n') at++;
         if (at >= b.length) return parse(b);
         int headerEnd = ++at;
-        int longest = 0;
-        for (String id : ids) longest = Math.max(longest, id.getBytes(StandardCharsets.UTF_8).length);
 
         List<int[]> picked = new ArrayList<>();
         int size = headerEnd;
@@ -117,7 +155,7 @@ public final class RulesCsv {
             if (!end && b[at] == '\n') line++;
             if (!quoted && firstEnd < 0 && (end || b[at] == ',' || b[at] == '\n')) firstEnd = at;
             if (!quoted && (end || b[at] == '\n')) {
-                if (wanted(b, rowStart, firstEnd, longest, ids)) {
+                if (test.wanted(rowStart, at, firstEnd)) {
                     picked.add(new int[]{rowStart, at, rowLine});
                     size += at - rowStart + 1;
                 }

@@ -166,6 +166,10 @@ public final class RulesCsvChecks {
         RulesCsv all = RulesCsv.parse(bytes(file));
         RulesCsv part = RulesCsv.rows(bytes(file), Set.of("a2", "a3", "missing"));
         require(part.header().equals(all.header()), "partial read keeps the header");
+        RulesCsv held = RulesCsv.rowsWith(bytes(file), List.of("z", "CURLY"));
+        require(held.rows().size() == 1 && held.row("a3") != null && held.row("a3").value(4).equals("curly, cell\na1,"), "rows that hold every needle, any case");
+        require(RulesCsv.rowsWith(bytes(file), List.of("a1")).rows().size() == 4, "a needle matches anywhere in a row, comment rows too");
+        require(RulesCsv.rowsWith(bytes(file), List.of("nowhere")).rows().isEmpty(), "no row holds the needle");
         require(part.rows().size() == 2 && part.row("a1") == null, "only the named rows");
         require(part.row("a2").value(4).equals("say \"a3,\"\nmore") && part.row("a3").value(4).equals("curly, cell\na1,"), "named rows read whole");
         require(part.line(part.row("a2")) == 6 && part.line(part.row("a3")) == 8, "lines count cell line breaks");
@@ -298,7 +302,40 @@ public final class RulesCsvChecks {
         }
         require(edited > 0, path + " has rows to edit");
         checkRowsOfFile(path, original, csv);
+        checkRowsWith(path, original, csv);
         System.out.println(path + ": " + rows.size() + " rows, parsed in " + parseMs + " ms, " + edited + " edits verified");
+    }
+
+    // the read by needle finds every row a full read has for a trigger, and reads those rows the same
+    private static void checkRowsWith(Path path, byte[] original, RulesCsv csv) {
+        int trigger = csv.column("trigger");
+        Set<String> triggers = new HashSet<>();
+        for (int i = 0; i < csv.rows().size() && triggers.size() < 6; i += Math.max(1, csv.rows().size() / 40)) {
+            RulesCsv.Row row = csv.rows().get(i);
+            if (!row.comment() && row.value(trigger) != null && !row.value(trigger).trim().isEmpty()) triggers.add(row.value(trigger).trim());
+        }
+        require(!triggers.isEmpty(), path + " has triggers");
+        for (String name : triggers) {
+            long start = System.nanoTime();
+            RulesCsv part = RulesCsv.rowsWith(original, List.of(name));
+            long ms = (System.nanoTime() - start) / 1_000_000;
+            List<List<String>> expected = new ArrayList<>();
+            for (RulesCsv.Row row : csv.rows()) {
+                if (!row.comment() && row.value(trigger) != null && row.value(trigger).trim().equals(name)) expected.add(values(row));
+            }
+            List<List<String>> found = new ArrayList<>();
+            for (RulesCsv.Row row : part.rows()) {
+                if (!row.comment() && row.value(trigger) != null && row.value(trigger).trim().equals(name)) found.add(values(row));
+            }
+            require(found.equals(expected), path + " rows on " + name + " by needle match the full read");
+            System.out.println(path + ": " + expected.size() + " rows on " + name + " of " + part.rows().size() + " read, " + ms + " ms");
+        }
+    }
+
+    private static List<String> values(RulesCsv.Row row) {
+        List<String> values = new ArrayList<>();
+        for (int i = 0; i < row.cells().size(); i++) values.add(row.value(i));
+        return values;
     }
 
     private static void editFails(Runnable action, String message) {
