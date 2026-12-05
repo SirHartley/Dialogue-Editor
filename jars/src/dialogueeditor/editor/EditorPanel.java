@@ -587,7 +587,7 @@ public final class EditorPanel {
         ButtonAPI copy = Ui.button(strip, buttonX, buttonY, buttonW, "Copy to my mod", Ui.base(), Ui.dark(), reason != null ? null : () -> copy(entry.source, target));
         if (target != null && reason == null) {
             Ui.tooltip(strip, copy, 360f, TooltipMakerAPI.TooltipLocation.ABOVE, "Copy to my mod", new String[]{"Copies the whole row into "
-                    + target.modName() + ", " + target.shortName() + ". After a restart the game loads the copy instead of this row."});
+                    + target.modName() + ", " + target.shortName() + ". Save writes it, then the game loads the copy instead of this row."});
         }
     }
 
