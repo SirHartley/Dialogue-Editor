@@ -142,6 +142,43 @@ public final class PendingEdits {
         return edits.size() + copies.size() + added.size();
     }
 
+    // one line per file with what Save writes there, in the order Save writes them
+    public static List<String> summary() {
+        Map<Path, RuleFiles.RuleFile> files = new LinkedHashMap<>();
+        Map<Path, Set<String>> rows = new HashMap<>();
+        Map<Path, int[]> counts = new HashMap<>();
+        Map<Path, Boolean> load = new HashMap<>();
+        for (Copy copy : copies) {
+            files.putIfAbsent(copy.target().path(), copy.target());
+            counts.computeIfAbsent(copy.target().path(), key -> new int[2])[0]++;
+            load.put(copy.target().path(), true);
+        }
+        for (Added row : added) {
+            files.putIfAbsent(row.file().path(), row.file());
+            counts.computeIfAbsent(row.file().path(), key -> new int[2])[1]++;
+            load.put(row.file().path(), true);
+        }
+        for (Edit edit : edits) {
+            files.putIfAbsent(edit.file().path(), edit.file());
+            rows.computeIfAbsent(edit.file().path(), key -> new HashSet<>()).add(edit.rowId());
+            load.merge(edit.file().path(), !edit.live(), Boolean::logicalOr);
+        }
+        List<String> lines = new ArrayList<>();
+        for (RuleFiles.RuleFile file : files.values()) {
+            List<String> parts = new ArrayList<>();
+            int edited = rows.getOrDefault(file.path(), Set.of()).size();
+            int[] count = counts.getOrDefault(file.path(), new int[2]);
+            if (edited > 0) parts.add(edited + (edited == 1 ? " row edited" : " rows edited"));
+            if (count[1] > 0) parts.add(count[1] + (count[1] == 1 ? " new row" : " new rows"));
+            if (count[0] > 0) parts.add(count[0] + (count[0] == 1 ? " row copy" : " row copies"));
+            String line = file.label() + ", " + String.join(", ", parts);
+            if (ModLocks.locked(file.modId())) line += ". Locked in the Mods tab, not saved";
+            else if (load.getOrDefault(file.path(), false)) line += ". Loads the file again";
+            lines.add(line);
+        }
+        return lines;
+    }
+
     public static void clear() {
         edits.clear();
         copies.clear();

@@ -15,6 +15,7 @@ import dialogueeditor.rules.RowChecks;
 import dialogueeditor.rules.RowEdits;
 import dialogueeditor.rules.RowWords;
 import dialogueeditor.rules.RuleFiles;
+import dialogueeditor.rules.TextChecks;
 import dialogueeditor.tracking.DialogueTracker;
 
 import java.awt.Color;
@@ -114,6 +115,7 @@ final class AdvancedView {
     private int optionTop;
     private Set<String> unanswered = new HashSet<>();
     private String problem;
+    private String warning;
     private boolean changed;
     private String checkedId;
     private String checkedIdProblem;
@@ -272,20 +274,25 @@ final class AdvancedView {
             }
         }
         String before = problem;
+        String warned = warning;
         boolean was = changed;
         check();
-        if (Objects.equals(before, problem) && was == changed) return;
+        if (Objects.equals(before, problem) && Objects.equals(warned, warning) && was == changed) return;
         if (problem != null) editor.status(problem, Ui.neg());
-        else if (before != null) editor.status("", Ui.gray());
+        else if (warning != null) editor.status(warning, Misc.getHighlightColor());
+        else if (before != null || warned != null) editor.status("", Ui.gray());
         editor.redraw();
     }
 
     // what would stop the game loading the row, as a sentence for the status line; null lets Apply through
     private void check() {
         problem = null;
+        warning = null;
         changed = false;
         if (picked == null || picked.locked()) return;
         for (String column : COLUMNS) changed |= changed(column);
+        MultilineTextField text = fields.get("text");
+        warning = TextChecks.text(value("text"), text == null ? -1 : text.caret());
         String id = value("id");
         if (id.isEmpty()) problem = "A row needs an id.";
         else if (id.startsWith("#")) problem = "An id that starts with # makes the row a comment.";
@@ -405,7 +412,9 @@ final class AdvancedView {
             checkedId = null;
             answered();
             check();
-            editor.status("Applied, " + PendingEdits.size() + " unsaved. Conditions, script and new rows load with Save.", Misc.getPositiveHighlightColor());
+            String odd = TextChecks.text(value("text"), -1);
+            if (odd != null) editor.status("Applied, " + PendingEdits.size() + " unsaved. " + odd, Misc.getHighlightColor());
+            else editor.status("Applied, " + PendingEdits.size() + " unsaved. Conditions, script and new rows load with Save.", Misc.getPositiveHighlightColor());
         } catch (RowEdits.EditException ex) {
             editor.status(ex.getMessage(), Ui.neg());
         }
@@ -702,6 +711,7 @@ final class AdvancedView {
         else if (picked.file() == null) editor.status("Not found in a rules file of the game or an enabled mod", Ui.gray());
         else if (picked.locked()) editor.status(picked.file().modName() + " is locked in the Mods tab.", Ui.gray());
         else if (problem != null) editor.status(problem, Ui.neg());
+        else if (warning != null) editor.status(warning, Misc.getHighlightColor());
         else editor.status("", Ui.gray());
     }
 }

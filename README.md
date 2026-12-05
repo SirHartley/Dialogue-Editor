@@ -2,7 +2,7 @@
 
 A tool for mod authors. Edit dialogue text and options in game, see the change at once, and write it back into your mod's `rules.csv`. The Advanced view edits whole rules rows, adds new ones and loads them into the running game.
 
-Press **Ctrl+E** in any interaction dialog. An editor opens over the side panel with the paragraphs and options of the current step, the text since the last option click. Pick one, change the text, press **Apply**. **Save** writes all applied edits into the rules files.
+Press **Ctrl+E** in any interaction dialog. An editor opens over the side panel with the paragraphs and options of the current step, the text since the last option click. Pick one, change the text, press **Apply**. **Save** writes all applied edits into the rules files; its tooltip lists each file with the rows it will change.
 
 Each entry names the mod it comes from, and the strip under the text field shows its row id, rules file and line. Mods can ship several rules files and override each other's rows: the editor follows the game's load order, so it shows the copy the game loaded and says when another mod or the game holds a copy that did not load. Vanilla rows are listed with file and line.
 
@@ -45,7 +45,7 @@ Safe to add or remove during a campaign. Supports Version Checker.
 | Option | The label in the Options cell, or in the `SetOptionText` line that set it. |
 | Option colour | The `SetOptionColor` line for that option. Default removes it, a new colour adds one to the row that sets the label. Presets plus any value `SetOptionColor` takes (`r,g,b,a`, a faction id, a settings colour, a `$variable`). |
 
-`$tokens` stay as you type them and are replaced when the paragraph shows. Typing `$` opens a list under the caret with every token and memory key the dialog can print right now, its current value and where it comes from, followed by the names your mods' and the game's rules files use. Up and Down pick, Enter or Tab inserts, Esc closes, **Ctrl+Space** opens it anywhere. Known names are drawn in the interface colour. A name nothing knows is orange and named in the status line with the closest match; it does not block Apply.
+`$tokens` stay as you type them and are replaced when the paragraph shows. Typing `$` opens a list under the caret with every token and memory key the dialog can print right now, its current value and where it comes from, followed by the names your mods' and the game's rules files use. Up and Down pick, Enter or Tab inserts, Esc closes, **Ctrl+Space** opens it anywhere. Known names are drawn in the interface colour. A name nothing knows is orange and named in the status line with the closest match; it does not block Apply. The status line also names two spaces between words, a quote that is not closed and a paragraph much longer than the game's own; none of them block Apply.
 
 **Ctrl+Enter** applies the text.
 
