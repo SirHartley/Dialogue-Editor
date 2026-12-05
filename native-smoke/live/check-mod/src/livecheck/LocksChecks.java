@@ -217,9 +217,11 @@ public final class LocksChecks {
             int row = copiedRow();
             String state = row >= 0 ? De.state(row) : "no row";
             c.note("after the copy: " + (row >= 0 ? De.ruleId(row) + ": " : "") + state);
-            c.expect(state.contains("loads after a restart"), "entry says the copy loads after a restart");
+            // since PR 16 Save loads the copy, so the copy runs and the vanilla row is the one not loaded
+            c.expect(state.contains("loads after a restart") || state.contains("also in Vanilla, not loaded"), "entry says where the copy stands");
             if (row >= 0) De.select(row);
-            c.expect(Ui.text(De.root()).contains("loads after a restart"), "600 px: the strip shows the whole line");
+            String strip = Ui.text(De.root());
+            c.expect(strip.contains("loads after a restart") || strip.contains("also in Vanilla, not loaded"), "600 px: the strip shows the whole line");
             c.eq(De.button("Copy"), null, "the saved copy is edited in place, no Copy button");
             c.eq(copies(), 1, "the check mod's rules file holds the copied id once");
             // the index now shows the check mod's row, so no button can stage this; a copy made by hand stands for a target edited outside the game

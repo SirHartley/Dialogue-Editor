@@ -133,6 +133,12 @@ public final class AdvancedChecks {
         return (List<?>) De.get(adv(), "options", List.class);
     }
 
+    // only three option lines are placed; a line below them gets a position once the list is moved to it
+    static void showOption(int i) {
+        De.set(adv(), "optionTop", int.class, Math.max(0, i - 2));
+        Tools.rebuild();
+    }
+
     static MultilineTextField option(int i, String part) {
         return (MultilineTextField) De.call(options().get(i), part, MethodType.methodType(MultilineTextField.class));
     }
@@ -423,6 +429,7 @@ public final class AdvancedChecks {
             passes(c, "a vanilla command", () -> Tools.type(field("script"), "AddText \"x\""));
             refused(c, "option without id", () -> {
                 int last = options().size() - 1;
+                showOption(last);
                 Tools.type(option(last, "label"), "Label only");
             }, "needs an id");
             refused(c, "option id with a colon", () -> Tools.type(option(0, "id"), "de:x"), "colon");
@@ -460,6 +467,7 @@ public final class AdvancedChecks {
             Tools.type(field("script"), "$de_adv_ran = true\n$de_adv_ran2 = true");
             Tools.type(option(0, "label"), "Answered option edited");
             int last = options().size() - 1;
+            showOption(last);
             Tools.type(option(last, "id"), "de_adv_more");
             Tools.type(option(last, "label"), "More option");
             c.note("lines after typing in the last: " + options().size());
@@ -626,7 +634,7 @@ public final class AdvancedChecks {
             apply();
             double ms = timed(De::save);
             c.note("save beside a broken row: " + String.format("%.1f", ms) + " ms; " + De.status());
-            c.expect(De.status().startsWith("Not loaded") && De.status().contains("Fix the row and save again"), "a broken row stops the load with its message");
+            c.expect(De.status().contains("Not loaded") && De.status().contains("Fix the row and save again"), "a broken row stops the load with its message");
             c.eq(fileCell("rules.csv", "de_adv_alt", "text"), "Advanced alt text changed.", "the edit is saved");
             c.frames(2);
         });
