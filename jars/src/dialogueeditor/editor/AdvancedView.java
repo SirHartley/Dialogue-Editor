@@ -44,6 +44,7 @@ final class AdvancedView {
     private static final float ADD_W = 76f;
     private static final float MARK = 16f;
     private static final float BAR_W = 4f;
+    private static final float TRIGGER_X = 54f;
 
     // a row of the list: one the step fired, one saved from here in this step, or one that waits for Save
     private static final class Row {
@@ -554,16 +555,15 @@ final class AdvancedView {
     private void buildForm(CustomPanelAPI p, float x, float y, float w, float bottom, boolean wide) {
         float fx = x + LABEL_W;
         float fw = w - LABEL_W;
-        // the narrow trigger box holds DialogOptionSelected and OpenInteractionDialog whole
-        float idW = wide ? 200f : 130f;
-        float triggerW = wide ? 200f : 160f;
-        float triggerX = wide ? 54f : 46f;
         boolean copy = picked.source != null && ModLocks.locked(picked.source.file().modId());
+        float bw = copy ? Ui.buttonWidth("Copy to my mod") : EditorPanel.SMALL_W;
+        // the narrow form has no room for file and line beside a trigger box that holds DialogOptionSelected and OpenInteractionDialog whole; the list's tooltip has them
+        float triggerW = wide ? 200f : 176f;
+        float idW = wide ? 200f : fw - bw - 12f - TRIGGER_X - 16f - triggerW;
         label(p, x, y, FIELD_H, "Id", null);
         float tx = fx + idW + 16f;
-        Ui.text(p, tx, y, triggerX - 4f, FIELD_H, "Trigger", Ui.INS15, Ui.gray(), Alignment.LMID);
-        float bw = copy ? Ui.buttonWidth("Copy to my mod") : EditorPanel.SMALL_W;
-        float sx = tx + triggerX + triggerW + 12f;
+        Ui.text(p, tx, y, TRIGGER_X - 4f, FIELD_H, "Trigger", Ui.INS15, Ui.gray(), Alignment.LMID);
+        float sx = tx + TRIGGER_X + triggerW + 12f;
         float sw = x + w - bw - 12f - sx;
         if (sw >= 56f && picked.file() != null) {
             String line = picked.source != null && picked.source.line() > 0 ? "line " + picked.source.line() : "new row";
@@ -605,7 +605,7 @@ final class AdvancedView {
         // the field with the focus goes in last: its token list draws over the fields added before it and takes their clicks
         List<Runnable> last = new ArrayList<>();
         place(p, fields.get("id"), fx, y, idW, FIELD_H, last);
-        place(p, fields.get("trigger"), tx + triggerX, y, triggerW, FIELD_H, last);
+        place(p, fields.get("trigger"), tx + TRIGGER_X, y, triggerW, FIELD_H, last);
         place(p, fields.get("conditions"), fx, conditionsY, fw, small, last);
         place(p, fields.get("script"), fx, scriptY, fw, scriptH, last);
         place(p, fields.get("text"), fx, textY, fw, small, last);
