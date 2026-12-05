@@ -600,7 +600,7 @@ final class AdvancedView {
         label(p, x, conditionsY, 20f, "Conditions", score < 0 ? null : "score " + score);
         label(p, x, scriptY, 20f, "Script", null);
         label(p, x, textY, 20f, "Text", variants > 1 ? variants + " variants" : null);
-        label(p, x, optionsY, 20f, "Options", String.valueOf(count));
+        label(p, x, optionsY, OPTION_H, "Options", String.valueOf(count));
 
         // the field with the focus goes in last: its token list draws over the fields added before it and takes their clicks
         List<Runnable> last = new ArrayList<>();
@@ -614,7 +614,8 @@ final class AdvancedView {
     }
 
     private static void label(CustomPanelAPI p, float x, float y, float h, String name, String note) {
-        Ui.text(p, x, y + (h == FIELD_H ? 0f : 2f), LABEL_W - 8f, h, name, Ui.INS15, Ui.gray(), Alignment.LMID);
+        // beside a one line box the label is centred in the box's height, beside a text box it stands at the first line
+        Ui.text(p, x, y + (h > 20f ? 0f : 2f), LABEL_W - 8f, h, name, Ui.INS15, Ui.gray(), Alignment.LMID);
         if (note != null) Ui.text(p, x, y + 21f, LABEL_W - 8f, 20f, note, Ui.INS15, Ui.gray(), Alignment.LMID);
     }
 
