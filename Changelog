@@ -28,7 +28,7 @@ Added - Text variants: the arrow in front of a text lists its OR variants, add o
 Added - Advanced view: edit a row's id, trigger, conditions, script, text and options as a form
 Added - Advanced view: New row, Duplicate, and Add row for an option no row answers
 Added - Advanced view lists commands, triggers and option ids as you type
-Added - Apply in the Advanced view names what would stop the game loading the row
+Added - Advanced view: Apply names what stops a row loading, and the closest command
 Added - Save writes the edits into the mod's rules.csv and notes each edited row for review
 Added - Save loads changed conditions, scripts and new rows into the running game
 Note - Loading the game's own rules.csv again takes about 2 seconds
