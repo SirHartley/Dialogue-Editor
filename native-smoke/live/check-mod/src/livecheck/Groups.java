@@ -61,6 +61,9 @@ public final class Groups {
                 case "scroll":
                     all.addAll(ScrollChecks.steps());
                     break;
+                case "advanced":
+                    all.addAll(AdvancedChecks.steps());
+                    break;
                 case "vanillasave":
                     all.addAll(VanillaSaveChecks.steps());
                     break;

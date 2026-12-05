@@ -276,7 +276,7 @@ public final class De {
 
     // the Edit / Tools toggles are area checkboxes without text, so their action is called directly
     static void view(boolean tools) {
-        call(panel(), "view", MethodType.methodType(void.class, boolean.class), tools);
+        call(panel(), "view", MethodType.methodType(void.class, boolean.class, boolean.class), tools, false);
     }
 
     // after a lock or target change, the way the Mods tab refreshes

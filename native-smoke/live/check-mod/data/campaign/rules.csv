@@ -5,7 +5,8 @@ de_open,DETestOpen,,,Fixture opening text.,"1:de_a:Go to A
 3:de_second:Second path
 4:de_leave:Leave
 5:de_trace:Trace test
-6:de_var:Variants",
+6:de_var:Variants
+7:de_adv:Advanced",
 de_a,DialogOptionSelected,$option == de_a,"$de_a = true
 AddText ""Fixture added line in A.""",Fixture text A.,"1:de_b:Go to B
 2:de_reinit:Reinit
@@ -34,3 +35,13 @@ OR
 Variant two.
 OR
 Variant three.",1:de_leave:Leave,
+de_adv_alt,DialogOptionSelected,$option == de_adv,,Advanced alt text.,1:de_leave:Leave,
+de_adv_x,DialogOptionSelected,$option == de_adv_x,DECheckCmd,Answered text.,1:de_leave:Leave,
+de_adv_last,DETestNever,,,Last row text.,,
+de_adv,DialogOptionSelected,"$option == de_adv
+$global.de_adv_ok score:5",$de_adv_ran = true,"Advanced text one.
+OR
+Advanced text two.","1:de_adv_x:Answered option
+#kept comment
+2:de_adv_lone:Lone option
+3:de_leave:Leave",

@@ -11,6 +11,7 @@ final class FakeEvent implements InputEventAPI {
     private final int value;
     private final char ch;
     private final boolean ctrl;
+    private boolean shift;
     private final int x;
     private final int y;
     private boolean consumed;
@@ -26,6 +27,12 @@ final class FakeEvent implements InputEventAPI {
 
     static FakeEvent key(int code, char ch, boolean ctrl) {
         return new FakeEvent(InputEventType.KEY_DOWN, code, ch, ctrl, 0, 0);
+    }
+
+    static FakeEvent shiftKey(int code, char ch) {
+        FakeEvent e = new FakeEvent(InputEventType.KEY_DOWN, code, ch, false, 0, 0);
+        e.shift = true;
+        return e;
     }
 
     static FakeEvent click(float x, float y) {
@@ -60,8 +67,8 @@ final class FakeEvent implements InputEventAPI {
     public char getEventChar() { return ch; }
     public boolean isAltDown() { return false; }
     public boolean isCtrlDown() { return ctrl; }
-    public boolean isShiftDown() { return false; }
-    public boolean isUnmodified() { return !ctrl; }
+    public boolean isShiftDown() { return shift; }
+    public boolean isUnmodified() { return !ctrl && !shift; }
     public boolean isDoubleClick() { return false; }
     public boolean isModifierKey() { return false; }
     public boolean isControlDownEvent(String control) { return false; }
