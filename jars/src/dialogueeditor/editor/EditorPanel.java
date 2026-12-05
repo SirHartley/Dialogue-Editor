@@ -1045,9 +1045,15 @@ public final class EditorPanel {
             } catch (RuntimeException ex) {
                 log.error("Dialogue editor: loading " + path.getKey() + " again failed", ex);
                 DialogueTracker.reloaded();
-                report.add("Loading " + path.getKey() + " failed: " + ex.getMessage() + " The game holds only part of that file until a save loads it or a restart.");
+                report.add("Loading " + path.getKey() + " failed: " + loadReason(ex.getMessage()) + " The game holds only part of that file until a save loads it or a restart.");
             }
         }
         return report;
+    }
+
+    // the loader lists every enabled mod's full path in its message; the log keeps it whole
+    private static String loadReason(String message) {
+        if (message == null) return "";
+        return message.replaceAll("not found in \\[[^\\]]*\\]", "not found in the game or an enabled mod").replaceAll("\\[[^\\]]{60,}\\]", "[...]");
     }
 }
