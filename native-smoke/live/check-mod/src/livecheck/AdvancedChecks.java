@@ -527,7 +527,9 @@ public final class AdvancedChecks {
         steps.add(c -> {
             c.expect(Boolean.TRUE.equals(De.local().get("$de_adv_ran2")) || "true".equals(String.valueOf(De.local().get("$de_adv_ran2"))), "the saved script runs after Back");
             c.expect(De.dialog().getOptionPanel().hasOption("de_adv_more"), "the new option shows");
-            c.expect(De.dialogText().contains("Answered option edited"), "the changed label shows");
+            boolean label = false;
+            for (ButtonAPI b : De.buttons(De.dialog())) label |= b.getText() != null && b.getText().contains("Answered option edited");
+            c.expect(label, "the changed label shows on the option button");
         });
 
         // 6. new rows
