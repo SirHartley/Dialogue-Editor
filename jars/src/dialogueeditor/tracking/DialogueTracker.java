@@ -17,6 +17,7 @@ public final class DialogueTracker {
 
     private static final ArrayDeque<RuleAPI> rules = new ArrayDeque<>();
     private static final ArrayDeque<Shown> shown = new ArrayDeque<>();
+    private static final List<RuleAPI> fired = new ArrayList<>();
     private static RuleAPI lastRule;
     private static String lastText;
 
@@ -75,6 +76,7 @@ public final class DialogueTracker {
     public static void clear() {
         rules.clear();
         shown.clear();
+        fired.clear();
         lastRule = null;
         lastText = null;
     }
@@ -86,6 +88,7 @@ public final class DialogueTracker {
         rules.remove(rule);
         rules.addLast(rule);
         while (rules.size() > RULE_LIMIT) rules.removeFirst();
+        if (fired.size() < RULE_LIMIT) fired.add(rule);
     }
 
     public static void ruleText(Object panel, Object ruleId, Object label) {
@@ -108,6 +111,12 @@ public final class DialogueTracker {
     // an option click or a dialog opening starts a step; the paragraphs before it are no longer listed
     public static void newStep(TextPanelAPI panel) {
         shown.removeIf(entry -> entry.panel == panel);
+        fired.clear();
+    }
+
+    // every rule FireBest and FireAll applied in the current step, in that order, a rule once per time it fired
+    public static List<RuleAPI> fired() {
+        return new ArrayList<>(fired);
     }
 
     // the current step's paragraphs in the order the dialog shows them

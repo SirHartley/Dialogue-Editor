@@ -8,6 +8,8 @@ Each entry names the mod it comes from, and the strip under the text field shows
 
 **Vanilla rows can be edited too.** Save then changes the game's own `rules.csv` of this installation, nothing you can ship. The editor says so once, the first time it lists a vanilla row. Under **Tools**, the **Mods** tab lists the game and every enabled mod with a rules file: untick one to lock it against edits. A locked row gets **Copy to my mod** instead of Apply. It copies the whole row into the mod you marked with **Go here**, where it overrides the original after a restart, and refuses when that mod loads too late for the copy to win.
 
+Under **Tools**, the **Trace** tab lists every rule the current step fired, in order, with its trigger, mod and score, also rules that showed no text. Hover a row to see the rows on the same trigger that did not fire: a lower score, or the first condition that fails. Conditions are checked against the memory as it is now, and conditions that run a command are not checked. **Open** shows the selected row in the Edit view.
+
 **Back** returns the dialog to the step before the last option click and runs it again, with its text, options and rules memory, so you can edit text from earlier in the conversation. The history lasts until the dialog closes.
 
 ## Requirements

@@ -8,6 +8,7 @@ import com.fs.starfarer.api.campaign.rules.MemoryAPI;
 import com.fs.starfarer.api.campaign.rules.RuleAPI;
 import com.fs.starfarer.api.ui.LabelAPI;
 import com.fs.starfarer.api.util.Misc;
+import dialogueeditor.tracking.DialogueTracker;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
@@ -19,6 +20,10 @@ final class LiveRules {
 
     private static final MethodType COMMAND_CLASS = MethodType.methodType(String.class);
     private static final MethodType COMMAND_PARAMS = MethodType.methodType(List.class);
+    private static final MethodType FROM_LINE = MethodType.methodType(void.class, String.class);
+    private static final MethodType SCORE = MethodType.methodType(int.class);
+
+    private static Class<?> expressionType;
 
     private LiveRules() {
     }
@@ -39,6 +44,49 @@ final class LiveRules {
         label.setText(text);
         label.autoSizeToWidth(width);
         panel.updateSize();
+    }
+
+    // the engine's own parse of one condition line. conditions and script lines share one obfuscated class with a public
+    // constructor from the line, so the class comes from a script line of a rule that fired; null when none is at hand or the line does not parse
+    static ExpressionAPI condition(String line) {
+        try {
+            if (expressionType == null) {
+                for (RuleAPI rule : DialogueTracker.rules()) {
+                    List<ExpressionAPI> script = rule.getScriptCopy();
+                    if (script.isEmpty()) continue;
+                    expressionType = script.get(0).getClass();
+                    break;
+                }
+            }
+            if (expressionType == null) return null;
+            return (ExpressionAPI) MethodHandles.publicLookup().findConstructor(expressionType, FROM_LINE).invoke(line.trim());
+        } catch (Throwable ex) {
+            return null;
+        }
+    }
+
+    // 1 unless the line ends in score:N; -1 when it can't be read
+    static int score(ExpressionAPI condition) {
+        try {
+            return (int) MethodHandles.publicLookup().findVirtual(condition.getClass(), "getScore", SCORE).invoke(condition);
+        } catch (Throwable ex) {
+            return -1;
+        }
+    }
+
+    // a line that runs a command class, also when negated
+    static boolean command(ExpressionAPI condition) {
+        try {
+            return MethodHandles.publicLookup().findVirtual(condition.getClass(), "getCommandClass", COMMAND_CLASS).invoke(condition) != null;
+        } catch (Throwable ex) {
+            return true;
+        }
+    }
+
+    // Rules.getBestMatching and getAllMatching pass a condition on Boolean true or a String that reads true
+    static boolean passes(ExpressionAPI condition, String ruleId, InteractionDialogAPI dialog, Map<String, MemoryAPI> memory) {
+        Object result = condition.execute(ruleId, dialog, memory);
+        return result instanceof String text ? text.toLowerCase().trim().equals("true") : Boolean.TRUE.equals(result);
     }
 
     // the expression class is obfuscated, its public getCommandClass and getCommandParams keep their names

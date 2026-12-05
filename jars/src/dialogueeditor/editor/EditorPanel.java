@@ -84,6 +84,13 @@ public final class EditorPanel {
     private String targetId;
     private TooltipMakerAPI modsElement;
     private float modsOffset;
+    private static final String[] TABS = {"Trace", "Mods"};
+    private int tab;
+    private List<Trace.Fired> fired = new ArrayList<>();
+    private final Map<Integer, Trace.Rivals> rivals = new HashMap<>();
+    private int firedSelected = -1;
+    private TooltipMakerAPI traceElement;
+    private float traceOffset;
 
     public static void toggle(InteractionDialogAPI dialog) {
         if (open != null && open.dialog == dialog) {
@@ -182,6 +189,9 @@ public final class EditorPanel {
         }
 
         targetId = ModLocks.target();
+        fired = Trace.fired(lookup);
+        rivals.clear();
+        firedSelected = fired.isEmpty() ? -1 : Math.max(0, Math.min(firedSelected, fired.size() - 1));
 
         entries = new ArrayList<>(options(rules, lookup));
         for (DialogueTracker.Shown paragraph : shown) {
@@ -286,8 +296,10 @@ public final class EditorPanel {
     private void rebuild() {
         if (listElement != null && listElement.getExternalScroller() != null) listOffset = listElement.getExternalScroller().getYOffset();
         if (modsElement != null && modsElement.getExternalScroller() != null) modsOffset = modsElement.getExternalScroller().getYOffset();
+        if (traceElement != null && traceElement.getExternalScroller() != null) traceOffset = traceElement.getExternalScroller().getYOffset();
         listElement = null;
         modsElement = null;
+        traceElement = null;
         dirty = false;
         if (body != null) root.removeComponent(body);
         float w = root.getPosition().getWidth();
@@ -298,6 +310,7 @@ public final class EditorPanel {
 
         restoreScroll(listElement, listOffset);
         restoreScroll(modsElement, modsOffset);
+        restoreScroll(traceElement, traceOffset);
     }
 
     private static void restoreScroll(TooltipMakerAPI element, float offset) {
@@ -329,7 +342,7 @@ public final class EditorPanel {
         Ui.rule(p, x, ruleY, iw);
         buildButtons(p, x, buttonsY, iw);
         if (tools) {
-            buildMods(p, x, y + GAP - ROW_GAP, iw, statusY - 6f);
+            buildTools(p, x, y + GAP - ROW_GAP, iw, statusY - 6f);
             return;
         }
 
@@ -397,13 +410,131 @@ public final class EditorPanel {
         }
     }
 
-    // tab bar, table of the enabled mods with rules files in load order and the game; the tick allows edits, Go here marks the copy target
-    private void buildMods(CustomPanelAPI p, float x, float y, float w, float bottom) {
-        Ui.button(p, x, y, TAB_W, "Mods", Ui.bright(), Ui.dark(), CutStyle.TOP, () -> {
-        });
+    // tab bar over a rule, then the tab's table; tabs shrink on a narrow panel
+    private void buildTools(CustomPanelAPI p, float x, float y, float w, float bottom) {
+        float tabW = Math.min(TAB_W, (float) Math.floor((w - 4f * (TABS.length - 1)) / TABS.length));
+        for (int i = 0; i < TABS.length; i++) {
+            int index = i;
+            Ui.tab(p, x + i * (tabW + 4f), y, tabW, TABS[i], i == tab, () -> {
+                tab = index;
+                rebuild();
+            });
+        }
         y += Ui.BUTTON_H;
         Ui.rule(p, x, y, w);
         y += 9f;
+        if (tab == 0) buildTrace(p, x, y, w, bottom);
+        else buildMods(p, x, y, w, bottom);
+    }
+
+    // every rule the step fired, in order; hovering a row lists the rows on its trigger that did not fire, the strip opens the selected row in the Edit view
+    private void buildTrace(CustomPanelAPI p, float x, float y, float w, float bottom) {
+        float rowW = w - 10f;
+        float scoreW = 44f;
+        float scoreX = rowW - PAD - scoreW;
+        float sourceW = rowW >= 440f ? SOURCE_W : 0f;
+        float sourceX = scoreX - (sourceW > 0f ? PAD + sourceW : 0f);
+        float nameX = 34f;
+        float triggerW = (float) Math.floor((sourceX - PAD - nameX - PAD) / 2f);
+        float ruleX = nameX + triggerW + PAD;
+        float ruleW = sourceX - PAD - ruleX;
+        Ui.head(p, x, y, rowW, new Object[]{"#", PAD, 20f, Alignment.LMID}, new Object[]{"Trigger", nameX, triggerW, Alignment.LMID},
+                new Object[]{"Rule", ruleX, ruleW, Alignment.LMID}, new Object[]{sourceW > 0f ? "Source" : "", sourceX, sourceW, Alignment.LMID},
+                new Object[]{"Score", scoreX, scoreW, Alignment.RMID});
+        y += Ui.HEADING_H + ROW_GAP;
+
+        Trace.Fired picked = firedSelected >= 0 && firedSelected < fired.size() ? fired.get(firedSelected) : null;
+        float pitch = TABLE_ROW_H + ROW_GAP;
+        float room = bottom - y - (picked == null ? 0f : ENTRY_H + GAP);
+        float h = Math.max(1, (int) Math.floor((room + ROW_GAP - 2f) / pitch)) * pitch - ROW_GAP + 2f;
+        CustomPanelAPI holder = Ui.painted(p, x, y, w, h, null);
+        traceElement = holder.createUIElement(w + Ui.INSET, h, true);
+        if (fired.isEmpty()) {
+            CustomPanelAPI row = holder.createCustomPanel(rowW, TABLE_ROW_H, new Ui.Canvas(null));
+            Ui.text(row, PAD, 0f, rowW - 2f * PAD, TABLE_ROW_H, "No rule fired in this step", Ui.INS15, Ui.gray(), Alignment.LMID);
+            traceElement.addCustom(row, 0f);
+        }
+        for (int i = 0; i < fired.size(); i++) {
+            Trace.Fired entry = fired.get(i);
+            int index = i;
+            CustomPanelAPI row = holder.createCustomPanel(rowW, TABLE_ROW_H, new Ui.Canvas(null));
+            TooltipMakerAPI area = row.createUIElement(rowW + Ui.INSET, TABLE_ROW_H, false);
+            ButtonAPI button = area.addAreaCheckbox("", (Runnable) () -> {
+                firedSelected = index;
+                rebuild();
+            }, Ui.base(), Ui.dark(), Ui.bright(), rowW, TABLE_ROW_H, 0f);
+            row.addUIElement(area).inTL(-Ui.INSET, 0f);
+            button.setChecked(i == firedSelected);
+            Ui.tooltip(row, button, 390f, TooltipMakerAPI.TooltipLocation.BELOW, tooltip -> rivals(tooltip, index, 380f));
+            Ui.text(row, PAD, 0f, 20f, TABLE_ROW_H, String.valueOf(i + 1), Ui.INS15, Ui.gray(), Alignment.LMID);
+            Ui.text(row, nameX, 0f, triggerW, TABLE_ROW_H, entry.rule().getTrigger(), Ui.INS15, Ui.text(), Alignment.LMID);
+            Ui.text(row, ruleX, 0f, ruleW, TABLE_ROW_H, entry.rule().getId(), Ui.INS15, Ui.text(), Alignment.LMID);
+            if (sourceW > 0f) {
+                Ui.text(row, sourceX, 0f, sourceW, TABLE_ROW_H, entry.source() == null ? "" : entry.source().file().modName(), Ui.INS15, Ui.gray(), Alignment.LMID);
+            }
+            Ui.text(row, scoreX, 0f, scoreW, TABLE_ROW_H, entry.score(), Ui.INS15, Misc.getHighlightColor(), Alignment.RMID);
+            traceElement.addCustom(row, i == 0 ? 0f : ROW_GAP);
+        }
+        holder.addUIElement(traceElement).inTL(-Ui.INSET, 0f);
+        if (picked == null) return;
+
+        CustomPanelAPI strip = Ui.strip(p, x, bottom - ENTRY_H, w, ENTRY_H);
+        Ui.line(strip, PAD, 6f, w - 3f * PAD - SMALL_W, LINE_H, picked.rule().getId(), Ui.text());
+        Ui.line(strip, PAD, 30f, w - 2f * PAD, LINE_H, picked.source() == null ? "Not found in a rules file of the game or an enabled mod" : Entry.where(picked.source()),
+                picked.source() == null ? Ui.neg() : Ui.gray());
+        Ui.button(strip, w - PAD - SMALL_W, 4f, SMALL_W, "Open", Ui.base(), Ui.dark(), picked.source() == null ? null : () -> open(picked));
+    }
+
+    // read when the popup opens: the rows are looked up in the rules files and checked against the memory as it is now
+    private void rivals(TooltipMakerAPI tooltip, int index, float w) {
+        Trace.Fired entry = fired.get(index);
+        Trace.Rivals lost = rivals.computeIfAbsent(index, key -> Trace.rivals(entry, fired, dialog));
+        tooltip.addPara(entry.rule().getId(), Misc.getHighlightColor(), 0f);
+        LabelAPI head = tooltip.addPara(lost.head(), 10f);
+        int score = lost.score().isEmpty() ? -1 : lost.head().indexOf(" with score " + lost.score());
+        if (score >= 0) {
+            head.setHighlightColor(Misc.getHighlightColor());
+            head.setHighlight(score + 12, score + 12 + lost.score().length());
+        }
+        float idW = (float) Math.floor((w - 10f) * 0.42f);
+        for (int i = 0; i < lost.rows().size(); i++) {
+            Trace.Lost row = lost.rows().get(i);
+            CustomPanelAPI line = Global.getSettings().createCustom(w - 10f, 18f, new Ui.Canvas(null));
+            Ui.text(line, 0f, 0f, idW, 18f, row.id(), Ui.INS15, Ui.text(), Alignment.LMID);
+            Ui.text(line, idW + 6f, 0f, w - 10f - idW - 6f, 18f, row.reason(), Ui.INS15, row.failed() ? Ui.neg() : Ui.gray(), Alignment.LMID);
+            tooltip.addCustom(line, i == 0 ? 6f : 0f);
+        }
+        if (lost.foot() != null) tooltip.addPara(lost.foot(), Ui.gray(), 6f);
+    }
+
+    // the row's own entry when the step shows one, else its text variants join the list until the list is read again
+    private void open(Trace.Fired row) {
+        String id = row.rule().getId();
+        int at = -1;
+        for (int i = 0; i < entries.size() && at < 0; i++) {
+            if (entries.get(i).ruleId.equals(id) && !(entries.get(i) instanceof OptionEntry)) at = i;
+        }
+        for (int i = 0; i < entries.size() && at < 0; i++) {
+            if (entries.get(i).ruleId.equals(id)) at = i;
+        }
+        if (at < 0) {
+            List<Entry> added = RuleTextEntry.of(row.rule(), row.source());
+            if (added.isEmpty()) {
+                setStatus(id + " has no text and no option on screen.", Misc.getHighlightColor());
+                rebuild();
+                return;
+            }
+            at = entries.size();
+            entries.addAll(added);
+        }
+        tools = false;
+        select(at);
+        listOffset = at * (ROW_H + ROW_GAP);
+        rebuild();
+    }
+
+    // table of the enabled mods with rules files in load order and the game; the tick allows edits, Go here marks the copy target
+    private void buildMods(CustomPanelAPI p, float x, float y, float w, float bottom) {
         float rowW = w - 10f;
         float toggleX = rowW - PAD - TOGGLE_W;
         float filesW = rowW >= 480f ? 170f : 0f;

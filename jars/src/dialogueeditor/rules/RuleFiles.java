@@ -118,9 +118,10 @@ public final class RuleFiles {
 
     }
 
-    // trigger and text are null when the loaded rule is not known
     public record Names(RuleFile file, Set<String> names) {
     }
+
+    // trigger and text are null when the loaded rule is not known
 
     public record Wanted(String id, String trigger, List<String> text) {
 
@@ -184,6 +185,35 @@ public final class RuleFiles {
             lookup.sources.put(key(rule.id(), rule.trigger()), source);
         }
         return lookup;
+    }
+
+    // the rows the game loaded for a trigger, each as its merged copy; also narrows the read to rows that hold that text too
+    public static List<Source> onTrigger(String trigger, String also) {
+        List<String> needles = also == null ? List.of(trigger) : List.of(trigger, also);
+        Set<String> ids = new LinkedHashSet<>();
+        for (RuleFile file : files()) {
+            try {
+                RulesCsv csv = RulesCsv.rowsWith(file.vanilla() ? vanilla(file.path()) : read(file.path()), needles);
+                int id = csv.column("id");
+                int column = csv.column("trigger");
+                for (RulesCsv.Row row : csv.rows()) {
+                    String rowId = row.value(id);
+                    String rowTrigger = row.value(column);
+                    if (!row.comment() && rowId != null && !rowId.isEmpty() && rowTrigger != null && rowTrigger.trim().equals(trigger)) ids.add(rowId);
+                }
+            } catch (IOException | RuntimeException ex) {
+                // a file that can't be read has no rows to show
+            }
+        }
+        List<Wanted> wanted = new ArrayList<>();
+        for (String id : ids) wanted.add(new Wanted(id, trigger, null));
+        Lookup lookup = find(wanted);
+        List<Source> rows = new ArrayList<>();
+        for (String id : ids) {
+            Source source = lookup.source(id, trigger);
+            if (source != null && source.cell("trigger").trim().equals(trigger)) rows.add(source);
+        }
+        return rows;
     }
 
     private static String key(String id, String trigger) {

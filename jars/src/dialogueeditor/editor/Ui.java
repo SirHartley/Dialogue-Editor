@@ -19,6 +19,7 @@ import org.lwjgl.opengl.GL11;
 
 import java.awt.Color;
 import java.util.List;
+import java.util.function.Consumer;
 
 final class Ui {
 
@@ -178,6 +179,26 @@ final class Ui {
     // the 1 x 1 element only makes the tooltip and is never added
     static void tooltip(CustomPanelAPI p, UIComponentAPI target, float w, TooltipMakerAPI.TooltipLocation location, String... paragraphs) {
         tooltip(p, target, w, location, null, paragraphs);
+    }
+
+    // content is built each time the tooltip opens
+    static void tooltip(CustomPanelAPI p, UIComponentAPI target, float w, TooltipMakerAPI.TooltipLocation location, Consumer<TooltipMakerAPI> content) {
+        p.createUIElement(1f, 1f, false).addTooltipTo(new BaseTooltipCreator() {
+            @Override
+            public float getTooltipWidth(Object tooltipParam) {
+                return w;
+            }
+
+            @Override
+            public void createTooltip(TooltipMakerAPI tooltip, boolean expanded, Object tooltipParam) {
+                content.accept(tooltip);
+            }
+        }, target, location);
+    }
+
+    // a tab of a tab bar; the selected one is lit
+    static ButtonAPI tab(CustomPanelAPI p, float x, float y, float w, String label, boolean selected, Runnable action) {
+        return button(p, x, y, w, label, selected ? bright() : base(), selected ? Misc.setAlpha(dark(), 255) : Misc.scaleAlpha(dark(), 0.6f), CutStyle.TOP, action);
     }
 
     static void tooltip(CustomPanelAPI p, UIComponentAPI target, float w, TooltipMakerAPI.TooltipLocation location, String title, String[] paragraphs) {
