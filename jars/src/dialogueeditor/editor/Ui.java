@@ -150,7 +150,7 @@ final class Ui {
     static String fit(String s, String font, float w) {
         String line = s.replace('\n', ' ');
         float max = w - 2f;
-        if (width(line, font) <= max) return line;
+        if (line.isEmpty() || width(line, font) <= max) return line;
         int lo = 0;
         int hi = line.length();
         while (lo < hi) {

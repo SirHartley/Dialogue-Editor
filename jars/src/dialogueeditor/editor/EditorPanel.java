@@ -438,12 +438,17 @@ public final class EditorPanel {
         float sourceW = rowW >= 440f ? SOURCE_W : 0f;
         float sourceX = scoreX - (sourceW > 0f ? PAD + sourceW : 0f);
         float nameX = 34f;
-        float triggerW = (float) Math.floor((sourceX - PAD - nameX - PAD) / 2f);
+        // half each, the trigger takes more on a narrow panel so the longest one reads whole
+        float names = sourceX - PAD - nameX - PAD;
+        float widest = 0f;
+        for (Trace.Fired entry : fired) widest = Math.max(widest, Ui.width(entry.rule().getTrigger(), Ui.INS15) + 4f);
+        float triggerW = (float) Math.floor(Math.max(names / 2f, Math.min(widest, names * 0.62f)));
         float ruleX = nameX + triggerW + PAD;
         float ruleW = sourceX - PAD - ruleX;
-        Ui.head(p, x, y, rowW, new Object[]{"#", PAD, 20f, Alignment.LMID}, new Object[]{"Trigger", nameX, triggerW, Alignment.LMID},
-                new Object[]{"Rule", ruleX, ruleW, Alignment.LMID}, new Object[]{sourceW > 0f ? "Source" : "", sourceX, sourceW, Alignment.LMID},
-                new Object[]{"Score", scoreX, scoreW, Alignment.RMID});
+        List<Object[]> columns = new ArrayList<>(List.of(new Object[]{"#", PAD, 20f, Alignment.LMID}, new Object[]{"Trigger", nameX, triggerW, Alignment.LMID},
+                new Object[]{"Rule", ruleX, ruleW, Alignment.LMID}, new Object[]{"Score", scoreX, scoreW, Alignment.RMID}));
+        if (sourceW > 0f) columns.add(new Object[]{"Source", sourceX, sourceW, Alignment.LMID});
+        Ui.head(p, x, y, rowW, columns.toArray(new Object[0][]));
         y += Ui.HEADING_H + ROW_GAP;
 
         Trace.Fired picked = firedSelected >= 0 && firedSelected < fired.size() ? fired.get(firedSelected) : null;
