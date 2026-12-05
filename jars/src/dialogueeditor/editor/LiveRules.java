@@ -13,6 +13,7 @@ import dialogueeditor.tracking.DialogueTracker;
 import org.json.JSONArray;
 import org.json.JSONException;
 
+import java.awt.Color;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.ArrayList;
@@ -44,6 +45,30 @@ final class LiveRules {
         Map<String, MemoryAPI> memory = memory(dialog);
         if (memory == null) return text;
         return Global.getSector().getRules().performTokenReplacement(ruleId, text, dialog.getInteractionTarget(), memory);
+    }
+
+    // the label as SetTextHighlights and SetTextHighlightColors leave it
+    static void highlight(LabelAPI label, String ruleId, List<String> words, List<String> colours, InteractionDialogAPI dialog) {
+        String[] shown = new String[words.size()];
+        Color[] tints = new Color[words.size()];
+        for (int i = 0; i < words.size(); i++) {
+            shown[i] = replaceTokens(ruleId, words.get(i), dialog);
+            tints[i] = colour(i < colours.size() ? colours.get(i) : null, dialog);
+        }
+        label.setHighlight(shown);
+        label.setHighlightColors(tints);
+    }
+
+    // a highlight colour token as SetTextHighlightColors reads it; the game's highlight colour for none or one that does not read
+    static Color colour(String token, InteractionDialogAPI dialog) {
+        if (token == null || token.isEmpty()) return Misc.getHighlightColor();
+        try {
+            Misc.Token parsed = new Misc.Token(token, token.startsWith("$") ? Misc.TokenType.VARIABLE : Misc.TokenType.LITERAL);
+            Color colour = parsed.getColor(memory(dialog));
+            return colour == null ? Misc.getHighlightColor() : colour;
+        } catch (RuntimeException ex) {
+            return Misc.getHighlightColor();
+        }
     }
 
     // paragraphs sit below each other, so the panel has to lay out again after a height change

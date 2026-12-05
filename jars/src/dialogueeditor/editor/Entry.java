@@ -3,6 +3,7 @@ package dialogueeditor.editor;
 import com.fs.starfarer.api.campaign.InteractionDialogAPI;
 import com.fs.starfarer.api.campaign.rules.RuleAPI;
 import dialogueeditor.rules.RowEdits;
+import dialogueeditor.rules.RowHighlights;
 import dialogueeditor.rules.RuleFiles;
 import dialogueeditor.tracking.DialogueTracker;
 
@@ -87,6 +88,22 @@ abstract class Entry {
 
     boolean option() {
         return false;
+    }
+
+    // the highlight lines of the shown paragraph, null where the entry has none
+    RowHighlights.Highlights highlights() {
+        return null;
+    }
+
+    // stages the paragraph's highlight lines and shows them on it; words and colours in text order, colour null for the default
+    void highlight(List<String> words, List<String> colours, InteractionDialogAPI dialog) {
+        throw error("Highlights are set on the shown text and AddText lines");
+    }
+
+    // the rule in memory keeps its old lines, Save has the game load the file
+    protected void stageHighlights(String command, String raw, List<String> words, List<String> colours) {
+        RowHighlights.Highlights expected = RowHighlights.of(source.cell("script"), command, raw);
+        stage(source, "script", cell -> RowHighlights.set(cell, command, raw, expected, words, colours), "highlights", false, false);
     }
 
     // runs the change on the cell as loaded first, so a mismatch shows now and not on save

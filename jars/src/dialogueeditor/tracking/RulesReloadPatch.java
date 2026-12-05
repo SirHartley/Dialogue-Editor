@@ -27,20 +27,23 @@ public class RulesReloadPatch {
 
     private static String wanted;
     private static boolean loaded;
+    private static RuntimeException failed;
 
     // the handler finds the loader by shape from inside the rules class; a failed load leaves the path with the rules read up to the bad row and throws with the loader's own message
     public static void reload(String rulesPath, InteractionDialogAPI dialog, Map<String, MemoryAPI> memory) {
         wanted = rulesPath;
         loaded = false;
+        failed = null;
         try {
             Global.getSector().getRules().getAllMatching(null, DOOR, dialog, memory);
-        } catch (RuntimeException ex) {
-            // the loader's exception arrives wrapped by the method handle call
-            Throwable root = ex;
-            while (root.getCause() != null && root.getCause() != root) root = root.getCause();
-            throw new IllegalStateException(root.getMessage() == null ? root.toString() : root.getMessage(), ex);
         } finally {
             wanted = null;
+        }
+        if (failed != null) {
+            // the loader's exception arrives wrapped by the method handle call
+            Throwable root = failed;
+            while (root.getCause() != null && root.getCause() != root) root = root.getCause();
+            throw new IllegalStateException(root.getMessage() == null ? root.toString() : root.getMessage(), failed);
         }
         if (!loaded) throw new IllegalStateException("The game's rules loader was not found");
     }
@@ -50,7 +53,12 @@ public class RulesReloadPatch {
         if (wanted == null || !DOOR.equals(context.getArg(1))) return;
         context.skipOriginal(new ArrayList<>());
         if (!context.hasMethod(LOAD)) return;
-        context.getMethod(LOAD).call(wanted, null);
         loaded = true;
+        try {
+            context.getMethod(LOAD).call(wanted, null);
+        } catch (RuntimeException ex) {
+            // a row the loader refuses is an expected outcome; thrown from the handler, patchlib would log it as a broken patch
+            failed = ex;
+        }
     }
 }
