@@ -80,6 +80,11 @@ public final class ConversationHistory {
         if (current == dialog) shownOptions = current.getOptionPanel().getSavedOptionList();
     }
 
+    // a trigger fired by hand counts to the open step: the options it left are the step's
+    public static void firedByHand(InteractionDialogAPI current) {
+        ended(current);
+    }
+
     static void dismissed(Object closed) {
         if (closed == dialog) clear();
     }

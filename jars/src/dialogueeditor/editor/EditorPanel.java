@@ -84,8 +84,8 @@ public final class EditorPanel {
     private String targetId;
     private TooltipMakerAPI modsElement;
     private float modsOffset;
-    private static final String[] TABS = {"Trace", "Memory", "Find", "Mods"};
-    private final ToolTab[] toolTabs = {null, new MemoryTab(this), new FindTab(this), null};
+    private static final String[] TABS = {"Trace", "Memory", "Find", "Trigger", "Mods"};
+    private final ToolTab[] toolTabs = {null, new MemoryTab(this), new FindTab(this), new TriggerTab(this), null};
     private int tab;
     private boolean memoryChanged;
     private List<Trace.Fired> fired = new ArrayList<>();

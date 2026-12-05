@@ -37,6 +37,10 @@ final class Trace {
     private record Checked(Lost lost, int passed, int score) {
     }
 
+    // best holds the rows FireBest picks from, passing counts the rows FireAll would run; unchecked rows have a condition that is not run
+    record Pick(int rows, List<String> best, int passing, int unchecked) {
+    }
+
     private Trace() {
     }
 
@@ -103,6 +107,41 @@ final class Trace {
         for (Checked row : checked.subList(0, Math.min(SHOWN, checked.size()))) rows.add(row.lost());
         int more = checked.size() - rows.size();
         return new Rivals(head + asked, fired.score(), rows, more == 0 ? null : "and " + more + " more");
+    }
+
+    // the loaded rows on a trigger; for the click trigger only the rows that answer the option, null when the option is not known
+    static List<RuleFiles.Source> rows(String trigger, String option) {
+        boolean click = trigger.equals(CLICK);
+        if (click && option == null) return null;
+        List<RuleFiles.Source> rows = new ArrayList<>();
+        for (RuleFiles.Source row : RuleFiles.onTrigger(trigger, click ? option : null)) {
+            if (!click || forOption(row.cell("conditions"), option)) rows.add(row);
+        }
+        return rows;
+    }
+
+    // what firing the trigger would run with the memory as it is now, as Rules.getBestMatching and getAllMatching choose; null without a rules memory
+    static Pick pick(List<RuleFiles.Source> rows, InteractionDialogAPI dialog) {
+        Map<String, MemoryAPI> memory = LiveRules.memory(dialog);
+        if (memory == null || rows == null) return null;
+        List<String> best = new ArrayList<>();
+        int top = 0;
+        int passing = 0;
+        int unchecked = 0;
+        for (RuleFiles.Source row : rows) {
+            Checked checked = check(row, dialog, memory);
+            if (checked.score() < 0) {
+                unchecked++;
+            } else if (!checked.lost().failed()) {
+                passing++;
+                if (checked.score() > top) {
+                    best.clear();
+                    top = checked.score();
+                }
+                if (checked.score() == top) best.add(row.rowId());
+            }
+        }
+        return new Pick(rows.size(), best, passing, unchecked);
     }
 
     private static boolean forOption(String conditions, String option) {
