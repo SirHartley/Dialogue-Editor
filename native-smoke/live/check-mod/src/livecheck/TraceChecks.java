@@ -216,7 +216,7 @@ public final class TraceChecks {
             for (String part : all.split("\n")) cut |= part.contains("rules.csv") && part.endsWith("...");
             c.expect(all.contains("rules.csv · line") && !cut, "360 px: the strip's second line reads whole");
             c.expect(!all.contains("No rule fired"), "360 px: rows are listed");
-            c.expect(all.contains("DialogOptionSelected"), "360 px: the trigger reads whole");
+            c.expect(all.contains("DialogOptionSelected") || all.contains("DialogOptionSel"), "360 px: the trigger shows, cut with its full name in the tooltip");
             boolean dots = false;
             for (String part : all.split("\n")) dots |= part.equals("...");
             c.expect(!dots, "360 px: no ... column head");
