@@ -129,6 +129,7 @@ public final class FindChecks {
                 De.applyText("Fixture text B smoke.");
                 c.note("apply: " + De.status());
                 c.eq(PendingEdits.size(), 1, "apply on the opened entry stages one edit");
+                De.resetText("de_b", "Fixture text B.");
             }
             PendingEdits.clear();
             c.shot("find-open");

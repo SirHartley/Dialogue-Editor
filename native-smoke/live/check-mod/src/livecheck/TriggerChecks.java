@@ -109,6 +109,7 @@ public final class TriggerChecks {
         });
         steps.add(c -> {
             De.back();
+            c.note("status after back: " + De.status());
             c.frames(5);
         });
         steps.add(c -> {
@@ -119,6 +120,11 @@ public final class TriggerChecks {
             De.dialog().dismiss();
             Global.getSector().getMemoryWithoutUpdate().unset("$de_tr_on");
             c.frames(5);
+        });
+        steps.add(c -> {
+            c.note("dialog still open before the market: " + (De.dialog() != null));
+            if (De.dialog() != null) De.dialog().dismiss();
+            c.frames(10);
         });
         steps.add(c -> {
             c.expect(Global.getSector().getCampaignUI().showInteractionDialog(WarningChecks.market().getPrimaryEntity()), "market dialog opens");

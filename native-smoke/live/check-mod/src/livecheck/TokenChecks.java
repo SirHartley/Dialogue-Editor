@@ -305,6 +305,7 @@ public final class TokenChecks {
             c.note("status after ctrl+enter: " + De.status());
             c.expect(De.status().startsWith("Applied"), "ctrl+enter applies");
             c.expect(De.shownText().contains("Ctrl enter applied text."), "ctrl+enter text reaches the dialog");
+            De.resetText("de_open", "Fixture opening text.");
         });
         steps.add(c -> {
             setText("line\n".repeat(40));

@@ -155,6 +155,12 @@ public final class De {
         call(panel, "apply", MethodType.methodType(void.class));
     }
 
+    // apply changes the live rule for the rest of the game, so a group that applies puts the fixture text back
+    static void resetText(String ruleId, String text) {
+        com.fs.starfarer.api.campaign.rules.RuleAPI rule = dialogueeditor.tracking.DialogueTracker.rule(ruleId);
+        if (rule != null && rule.getText() != null && !rule.getText().isEmpty()) rule.getText().set(0, text);
+    }
+
     static void save() {
         call(panel(), "save", MethodType.methodType(void.class));
     }

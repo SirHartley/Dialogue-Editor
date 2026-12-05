@@ -135,8 +135,9 @@ public final class MemoryChecks {
             c.frames(3);
         });
         steps.add(c -> {
-            c.note("history before back: " + De.status());
+            c.note("status before back: " + De.status());
             De.back();
+            c.note("status after back: " + De.status());
             c.frames(5);
         });
         steps.add(c -> {
@@ -155,6 +156,7 @@ public final class MemoryChecks {
             c.eq(De.press("Unset"), null, "Unset on a key the step wrote");
             Tools.rebuild();
             De.back();
+            c.note("status after the second back: " + De.status());
             c.frames(5);
         });
         steps.add(c -> {

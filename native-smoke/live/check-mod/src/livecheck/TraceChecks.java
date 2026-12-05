@@ -174,7 +174,7 @@ public final class TraceChecks {
             int before = ConversationHistory.count(De.dialog());
             De.back();
             c.frames(5);
-            c.note("history steps before back: " + before);
+            c.note("history steps before back: " + before + ", status after back: " + De.status());
         });
         steps.add(c -> {
             c.expect(De.shownText().contains("Fixture opening text.") && !De.shownText().contains("Trace winner text."), "back after the hovers returns to the opening");
@@ -197,6 +197,7 @@ public final class TraceChecks {
                 De.applyText("Trace all text edited.");
                 c.note("apply on the added entry: " + De.status());
                 c.eq(PendingEdits.size(), 1, "apply on the added entry stages one edit");
+                De.resetText("de_tr_all2", "Trace all text.");
             }
             PendingEdits.clear();
             c.frames(3);
