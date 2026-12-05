@@ -407,6 +407,7 @@ final class AdvancedView {
                 String old = picked.source.cell(column);
                 Entry.stage(picked.source, column, cell -> RowEdits.replaceCell(cell, old, value, column), column, column.equals("text"), false);
             }
+            if (picked.added != null) PendingEdits.changed();
             for (var field : fields.entrySet()) shown.put(field.getKey(), field.getValue().getText());
             optionsShown = optionsCell();
             checkedId = null;

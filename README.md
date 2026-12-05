@@ -55,13 +55,13 @@ Every row Save changes gets a line in its notes cell: `edited ingame - for revie
 
 - Text added by code (hub missions, bar events, fleet encounters, descriptions) is not listed.
 - Copy to my mod creates a missing rules file in the target mod, but not a missing folder.
-- A rules file you change outside the game while it runs no longer matches what the game loaded. The entry says so, and its text can only be edited again after the game read the file again: a Save that loads that file, or a restart.
+- A rules file you change outside the game while it runs no longer matches what the game loaded. The entry says so, and its text can only be edited again after the game read the file again. **Reload file** in its strip does that: it drops the staged changes that no longer match the file, keeps the rest for Save, and has the game load the file. A Save that loads the file, or a restart, does it too.
 - Save does not load a file again when a row the editor did not change would stop the game loading it. The status line names the row; the game keeps the rules it has.
 - The Advanced view lists the rows the current step fired and the rows added there. Other rows are reached with Find, which opens their text.
 - Option labels in the Options cell can't hold a colon; use `SetOptionText` for those.
-- Save checks that the file still holds the text you started from, and that the new file reads back with every other row unchanged. If not, nothing is written for that file.
+- Save checks that the file still holds the text you started from, and that the new file reads back with every other row unchanged. If not, nothing is written for that file; **Reload file** on one of its entries drops the changes that no longer match.
 - Back restores rules memory and the active person only. What a script did besides that (cargo, credits, fleets, reputation, the side panel picture) stays. It goes back at most 50 steps, and only while the options are the ones the last click on a rules option showed, so not inside paged option lists or bar events. In a fleet's comm link the first reply is the earliest step; Back does not return to the greeting.
-- Applied edits wait for Save until the game closes, also when you close the editor or the dialog.
+- Applied edits wait for Save, also when you close the editor or the dialog. They are kept in `saves/common` as well: after a crash or a quit without Save, the first editor of the next run offers to restore them. Restored edits replace whole cells, only where the file still holds the text they started from, and show in the game after Save.
 - Opening the editor, and every option click while it is open, reads the rules files of the enabled mods again. The game's own files are read once.
 
 ## License

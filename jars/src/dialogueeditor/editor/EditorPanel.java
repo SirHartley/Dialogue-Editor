@@ -26,6 +26,7 @@ import dialogueeditor.tracking.RulesReloadPatch;
 import org.apache.log4j.Logger;
 
 import java.awt.Color;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -140,6 +141,7 @@ public final class EditorPanel {
         ((UIPanelAPI) dialog).addComponent(root);
         advanced = reopenAdvanced;
         place();
+        EditJournal.offer(dialog, this::restored);
         load(true);
         if (advanced && status.isEmpty()) advancedView.status();
         rebuild();
@@ -157,7 +159,7 @@ public final class EditorPanel {
     private void keepOnTop() {
         UIPanelAPI host = (UIPanelAPI) dialog;
         List<UIComponentAPI> children = host.getChildrenCopy2();
-        if (VanillaWarning.showing() || children.isEmpty() || children.get(children.size() - 1) == root) return;
+        if (Popup.showing() || children.isEmpty() || children.get(children.size() - 1) == root) return;
         host.removeComponent(root);
         host.addComponent(root);
         place();
@@ -249,7 +251,7 @@ public final class EditorPanel {
 
     // once per install, the first time an open editor lists a vanilla row that can be edited
     private void warnVanilla() {
-        if (ModLocks.warned() || ModLocks.locked(null)) return;
+        if (Popup.showing() || ModLocks.warned() || ModLocks.locked(null)) return;
         boolean vanilla = false;
         for (Entry entry : entries) vanilla |= entry.source != null && entry.source.file().vanilla();
         // the Advanced view also lists the step's rows that show no text
@@ -257,7 +259,7 @@ public final class EditorPanel {
         if (!vanilla) return;
         ModLocks.setWarned();
         try {
-            VanillaWarning.show(dialog);
+            Popup.warnVanilla(dialog);
         } catch (RuntimeException ex) {
             log.warn("Dialogue editor could not show the vanilla warning", ex);
         }
@@ -275,6 +277,14 @@ public final class EditorPanel {
     }
 
     // reads the files again and keeps the selected entry
+    // the last session's unsaved edits are staged again; the list shows them on the files' text
+    private void restored(String message) {
+        if (open != this) return;
+        refresh();
+        status(message, message.contains("could not") ? Misc.getHighlightColor() : Misc.getPositiveHighlightColor());
+        rebuild();
+    }
+
     private void refresh() {
         int keep = selected;
         load(false);
@@ -555,7 +565,7 @@ public final class EditorPanel {
     private void buildEntry(CustomPanelAPI p, Entry entry, float x, float y, float w) {
         CustomPanelAPI strip = Ui.strip(p, x, y, w, ENTRY_H);
         boolean copyable = entry.copyable();
-        float buttonW = copyable ? Ui.buttonWidth("Copy to my mod") : SMALL_W;
+        float buttonW = copyable ? Ui.buttonWidth("Copy to my mod") : reloadable(entry) ? Math.max(SMALL_W, Ui.buttonWidth("Reload file")) : SMALL_W;
         float buttonX = w - PAD - buttonW;
         float buttonY = 4f;
         float textW = w - 3f * PAD - buttonW;
@@ -563,6 +573,13 @@ public final class EditorPanel {
         String reason = target == null ? null : RuleFiles.copyBlock(entry.source.file(), target);
         Ui.line(strip, PAD, 6f, textW, LINE_H, entry.ruleId, Ui.text());
         Ui.line(strip, PAD, 30f, w - 2f * PAD, LINE_H, reason != null ? reason : entry.state(), reason != null || entry.blocked() ? Ui.neg() : Ui.gray());
+        if (!copyable && reloadable(entry)) {
+            RuleFiles.RuleFile file = entry.source.file();
+            ButtonAPI reload = Ui.button(strip, buttonX, buttonY, buttonW, "Reload file", Ui.base(), Ui.dark(), () -> reloadFile(file));
+            Ui.tooltip(strip, reload, 360f, TooltipMakerAPI.TooltipLocation.ABOVE, "Reload file", new String[]{"Reads " + file.label()
+                    + " again. Staged changes that no longer match it are dropped, the rest stay for Save. The game then loads " + file.relative() + " again."});
+            return;
+        }
         if (!copyable) {
             Ui.button(strip, buttonX, buttonY, buttonW, "Apply", Ui.base(), Ui.dark(), entry.readOnly() != null ? null : this::apply);
             return;
@@ -570,8 +587,49 @@ public final class EditorPanel {
         ButtonAPI copy = Ui.button(strip, buttonX, buttonY, buttonW, "Copy to my mod", Ui.base(), Ui.dark(), reason != null ? null : () -> copy(entry.source, target));
         if (target != null && reason == null) {
             Ui.tooltip(strip, copy, 360f, TooltipMakerAPI.TooltipLocation.ABOVE, "Copy to my mod", new String[]{"Copies the whole row into "
-                    + target.modName() + ", " + target.shortName() + ". After a restart the game loads the copy instead of this row."});
+                    + target.modName() + ", " + target.shortName() + ". Save writes it, then the game loads the copy instead of this row."});
         }
+    }
+
+    // the file changed outside the editor, or holds a staged change that no longer applies
+    private static boolean reloadable(Entry entry) {
+        return entry.source != null && entry.readOnly() == null && (entry.changedOnDisk() || PendingEdits.stuck(entry.source.file()));
+    }
+
+    // drops what no longer applies to the file and has the game load its path, unless a row would stop the loader
+    private void reloadFile(RuleFiles.RuleFile file) {
+        RuleFiles.forget(file);
+        List<String> dropped;
+        String problem;
+        try {
+            dropped = PendingEdits.reload(file);
+            problem = PendingEdits.loadProblem(file);
+        } catch (IOException | RuntimeException ex) {
+            log.error("Dialogue editor: reading " + file.label() + " again failed", ex);
+            setStatus("Reading " + file.label() + " failed: " + ex.getMessage(), Ui.neg());
+            rebuild();
+            return;
+        }
+        boolean bad = problem != null;
+        String message;
+        if (bad) {
+            message = NOT_LOADED + file.shortName() + ", " + problem + " Fix the row and reload, the game keeps the rules it has.";
+        } else {
+            try {
+                RulesReloadPatch.reload(file.relative(), dialog, LiveRules.memory(dialog));
+                PendingEdits.loaded(file.relative());
+                message = "Loaded " + file.relative() + " again.";
+            } catch (RuntimeException ex) {
+                log.error("Dialogue editor: loading " + file.relative() + " again failed", ex);
+                bad = true;
+                message = "Loading " + file.relative() + " failed: " + loadReason(ex.getMessage()) + " The game holds only part of that file until a save loads it or a restart.";
+            }
+            DialogueTracker.reloaded();
+        }
+        if (!dropped.isEmpty()) message = "Dropped " + String.join(", ", dropped) + ". " + message;
+        refresh();
+        setStatus(message, bad ? Ui.neg() : dropped.isEmpty() ? Misc.getPositiveHighlightColor() : Misc.getHighlightColor());
+        rebuild();
     }
 
     // tab bar over a rule, then the tab's table; on a narrow panel the tabs share the room by label width
