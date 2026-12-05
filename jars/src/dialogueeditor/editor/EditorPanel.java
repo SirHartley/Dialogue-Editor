@@ -352,10 +352,13 @@ public final class EditorPanel {
         float pitch = ROW_H + ROW_GAP;
         float room = entryY - GAP - y - SECTION - Math.max(MIN_FIELD_H, COLOUR_FIELD_H + GAP + colourH);
         int rows = (int) Math.floor(Math.min(h * 0.27f + ROW_GAP, room + ROW_GAP - 2f) / pitch);
+        // a narrow panel with an option's three colour rows gives up half the space under the list for a second row
+        float under = rows < 2 && room + SECTION - GAP + ROW_GAP - 2f >= 2f * pitch ? GAP : SECTION;
+        if (under < SECTION) rows = 2;
         // the scroll element puts its first row 1 px down, so 2 px more keep the last row's border inside
         float listH = Math.max(1, rows) * pitch - ROW_GAP + 2f;
         buildList(p, x, y, iw, listH);
-        y += listH + SECTION;
+        y += listH + under;
         if (entry == null) return;
 
         float fieldBottom = entryY - GAP - (entry instanceof OptionEntry ? colourH + GAP : 0f);
