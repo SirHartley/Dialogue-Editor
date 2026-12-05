@@ -171,6 +171,18 @@ public final class TraceChecks {
             c.shot("trace-open-win");
         });
         steps.add(c -> {
+            int before = ConversationHistory.count(De.dialog());
+            De.back();
+            c.frames(5);
+            c.note("history steps before back: " + before);
+        });
+        steps.add(c -> {
+            c.expect(De.shownText().contains("Fixture opening text.") && !De.shownText().contains("Trace winner text."), "back after the hovers returns to the opening");
+            c.expect(!Global.getSector().getMemoryWithoutUpdate().contains("$de_tr_all1") && !De.local().contains("$de_tr_all1"), "back undoes the FireAll row's memory");
+            De.click("Trace test", "de_trace");
+            c.frames(5);
+        });
+        steps.add(c -> {
             // the paragraph tracker forgets the step's text, as for a row whose text was not mapped; fired rows stay
             ((java.util.Collection<?>) De.staticGet(DialogueTracker.class, "shown", java.util.ArrayDeque.class)).clear();
             De.call(De.panel(), "reload", MethodType.methodType(void.class));
@@ -190,18 +202,6 @@ public final class TraceChecks {
             c.frames(3);
         });
         steps.add(c -> {
-            int before = ConversationHistory.count(De.dialog());
-            De.back();
-            c.frames(5);
-            c.note("history steps before back: " + before);
-        });
-        steps.add(c -> {
-            c.expect(De.shownText().contains("Fixture opening text.") && !De.shownText().contains("Trace winner text."), "back after the hovers returns to the opening");
-            c.expect(!Global.getSector().getMemoryWithoutUpdate().contains("$de_tr_all1") && !De.local().contains("$de_tr_all1"), "back undoes the FireAll row's memory");
-            De.click("Trace test", "de_trace");
-            c.frames(5);
-        });
-        steps.add(c -> {
             PositionAPI root = De.root().getPosition();
             root.setSize(360f, root.getHeight());
             tools();
@@ -215,6 +215,12 @@ public final class TraceChecks {
             for (String part : all.split("\n")) cut |= part.contains("rules.csv") && part.endsWith("...");
             c.expect(all.contains("rules.csv · line") && !cut, "360 px: the strip's second line reads whole");
             c.expect(!all.contains("No rule fired"), "360 px: rows are listed");
+            c.expect(all.contains("DialogOptionSelected"), "360 px: the trigger reads whole");
+            boolean dots = false;
+            for (String part : all.split("\n")) dots |= part.equals("...");
+            c.expect(!dots, "360 px: no ... column head");
+            c.note("360 px tabs not whole: " + Tools.cutTabs());
+            c.expect(Tools.cutTabs().isEmpty(), "360 px: all 5 tab labels read whole");
             showPopup(0, null);
             c.frames(2);
         });

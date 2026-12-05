@@ -78,8 +78,8 @@ public final class LocksChecks {
         });
         steps.add(c -> {
             De.view(true);
-            // tools opens on Trace; Mods is the second tab
-            De.set(De.panel(), "tab", int.class, 1);
+            // tools opens on Trace; Mods is the fifth tab
+            De.set(De.panel(), "tab", int.class, Tools.MODS);
             De.call(De.panel(), "rebuild", java.lang.invoke.MethodType.methodType(void.class));
             c.frames(3);
         });

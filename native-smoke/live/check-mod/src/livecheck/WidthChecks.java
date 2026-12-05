@@ -17,10 +17,7 @@ public final class WidthChecks {
     private WidthChecks() {
     }
 
-    private static void row(Ctx c, String where) {
-        PositionAPI root = De.root().getPosition();
-        c.note(where + ": screen " + Global.getSettings().getScreenWidth() + "x" + Global.getSettings().getScreenHeight()
-                + ", panel " + root.getWidth() + "x" + root.getHeight() + " at " + root.getX() + "," + root.getY());
+    private static void viewport(Ctx c, String where) {
         com.fs.starfarer.api.ui.TooltipMakerAPI list = (com.fs.starfarer.api.ui.TooltipMakerAPI) De.get(De.panel(), "listElement", com.fs.starfarer.api.ui.TooltipMakerAPI.class);
         if (list != null && list.getExternalScroller() != null) {
             float lh = list.getExternalScroller().getPosition().getHeight();
@@ -29,6 +26,13 @@ public final class WidthChecks {
             c.expect(Math.abs((lh + 2f) % 26f) < 0.5f, where + ": entry list viewport is whole rows plus 2 px (" + lh + ")");
             c.expect(rows >= 2, where + ": entry list shows at least 2 rows (" + rows + ")");
         }
+    }
+
+    private static void row(Ctx c, String where) {
+        PositionAPI root = De.root().getPosition();
+        c.note(where + ": screen " + Global.getSettings().getScreenWidth() + "x" + Global.getSettings().getScreenHeight()
+                + ", panel " + root.getWidth() + "x" + root.getHeight() + " at " + root.getX() + "," + root.getY());
+        viewport(c, where);
         List<PositionAPI> placed = new ArrayList<>();
         for (String name : BUTTONS) {
             ButtonAPI button = De.button(name.substring(0, 3));
@@ -116,6 +120,7 @@ public final class WidthChecks {
                 c.expect(b != null, "360 px: colour preset " + preset + " shows its full label");
                 if (b != null) c.note("360 px: preset " + preset + " at " + De.where(b.getPosition()) + " w " + b.getPosition().getWidth());
             }
+            viewport(c, "360 px with an option");
             c.note("360 px option buttons overlapping: " + De.overlaps());
             c.expect(De.overlaps().isEmpty(), "360 px with an option selected: no buttons overlap");
             c.shot("presets-360");

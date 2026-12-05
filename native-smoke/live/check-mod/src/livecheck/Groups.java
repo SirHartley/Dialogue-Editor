@@ -43,6 +43,15 @@ public final class Groups {
                 case "trace":
                     all.addAll(TraceChecks.steps());
                     break;
+                case "memory":
+                    all.addAll(MemoryChecks.steps());
+                    break;
+                case "find":
+                    all.addAll(FindChecks.steps());
+                    break;
+                case "trigger":
+                    all.addAll(TriggerChecks.steps());
+                    break;
                 case "vanillasave":
                     all.addAll(VanillaSaveChecks.steps());
                     break;
