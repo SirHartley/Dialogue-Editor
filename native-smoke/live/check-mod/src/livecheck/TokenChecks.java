@@ -168,6 +168,15 @@ public final class TokenChecks {
         if (opening >= 0) De.select(opening);
     }
 
+    // the opening text was applied over earlier in the group, so take any editable text row
+    private static int firstText() {
+        List<String> rows = De.rows();
+        for (int i = 0; i < rows.size(); i++) {
+            if (rows.get(i).startsWith("Text |") && rows.get(i).endsWith(" | null")) return i;
+        }
+        return -1;
+    }
+
     private static double ms(long start, int n) {
         return (System.nanoTime() - start) / 1e6 / n;
     }
@@ -331,8 +340,9 @@ public final class TokenChecks {
             c.frames(3);
         });
         steps.add(c -> {
-            int opening = De.find("Fixture opening text.");
-            c.expect(opening >= 0, "opening text is listed for the timing");
+            int opening = firstText();
+            c.expect(opening >= 0, "an editable text entry is listed for the timing");
+            c.note("timing entry: " + (opening >= 0 ? De.rows().get(opening) : "none"));
             long start = System.nanoTime();
             for (int i = 0; i < 10; i++) De.select(opening);
             double base = ms(start, 10);
