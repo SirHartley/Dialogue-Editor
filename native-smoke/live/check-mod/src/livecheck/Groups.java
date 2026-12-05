@@ -67,6 +67,9 @@ public final class Groups {
                 case "words":
                     all.addAll(WordsChecks.steps());
                     break;
+                case "advvanilla":
+                    all.addAll(AdvancedVanillaChecks.steps());
+                    break;
                 case "vanillasave":
                     all.addAll(VanillaSaveChecks.steps());
                     break;
