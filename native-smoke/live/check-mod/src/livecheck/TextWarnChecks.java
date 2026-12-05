@@ -381,12 +381,16 @@ public final class TextWarnChecks {
             c.expect(padMs < 50.0, "a keystroke in 2000 characters at 20k keys stays under 50 ms (" + String.format("%.2f", padMs) + " ms)");
         });
 
-        // 2. save summary
+        // 2. save summary; Back runs the opening again, so its entry matches the rule once more
         steps.add(c -> {
             PendingEdits.clear();
             De.resetText("de_open", OPENING);
-            De.refresh();
-            Tools.rebuild();
+            De.click("Go to A", "de_a");
+            De.back();
+            c.frames(5);
+        });
+        steps.add(c -> {
+            c.note("rows after Back: " + De.rows());
             c.eq(PendingEdits.summary().size(), 0, "nothing pending, no summary lines");
             c.expect(De.button("Save") != null && "Save".equals(De.button("Save").getText()), "nothing pending, Save has no count");
             int i = opening();
@@ -560,7 +564,7 @@ public final class TextWarnChecks {
             String dry = chain(() -> RulesReloadPatch.reload(SECOND, null, null));
             boolean safe = dry != null && !dry.contains("Error loading");
             c.note("duplicate dry run: " + quiet(dry));
-            c.expect(safe, "a duplicate key load error has no Error loading text, so the logged line is safe for the runner");
+            c.expect(safe, "a duplicate key load error has no loader text the runner stops on");
             if (safe) {
                 try {
                     @SuppressWarnings("unchecked")

@@ -311,13 +311,14 @@ public final class JournalChecks {
             c.note("save all: " + De.status());
             c.expect(!journal(), "a save of everything deletes the journal");
             restoreFiles(c);
-            De.resetText("de_open", OPENING);
-            De.refresh();
-            Tools.rebuild();
+            De.click("Go to A", "de_a");
+            De.back();
+            c.frames(5);
         });
 
         // the changes left for the next run
         steps.add(c -> {
+            c.note("rows after Back: " + De.rows());
             De.select(opening());
             apply("Fixture opening text. From the last session.");
             JSONObject e = edit("de_open", "text");
