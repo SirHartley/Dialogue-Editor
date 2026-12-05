@@ -93,6 +93,7 @@ public class MultilineTextField implements CustomUIPanelPlugin {
     private Runnable onEnter;
     private Runnable onFocus;
     private float padY = PAD;
+    private boolean compact;
     private boolean locked;
     private boolean tabStop;
     private Run hint;
@@ -175,9 +176,10 @@ public class MultilineTextField implements CustomUIPanelPlugin {
         this.onEnter = onEnter;
     }
 
-    // a low box: 2 px over and under the line in place of 5, and no scroll bar
+    // a low box: 2 px over and under the view in place of 5, no scroll bar, and the line centred in the box like a label beside it
     void compact() {
         padY = 2f;
+        compact = true;
     }
 
     // the text can be read, selected and copied, not changed; it is drawn gray
@@ -847,7 +849,9 @@ public class MultilineTextField implements CustomUIPanelPlugin {
     }
 
     private float textTop() {
-        return position.getY() + position.getHeight() - padY;
+        // lines are drawn 1 px under textTop
+        float drop = compact ? Math.max(0f, (float) Math.floor((position.getHeight() - fontSize) / 2f) - padY - 1f) : 0f;
+        return position.getY() + position.getHeight() - padY - drop;
     }
 
     private float textWidth() {
