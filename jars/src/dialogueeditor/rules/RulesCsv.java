@@ -93,14 +93,49 @@ public final class RulesCsv {
 
     // the header and the rows that hold every needle somewhere in their bytes; the caller checks the cells
     public static RulesCsv rowsWith(byte[] b, List<String> needles) {
+        return rowsWith(b, needles, List.of(), Integer.MAX_VALUE);
+    }
+
+    // as above, for rows that also hold one of any when any is not empty; stops after limit rows
+    public static RulesCsv rowsWith(byte[] b, List<String> needles, Collection<String> any, int limit) {
         List<byte[]> wanted = new ArrayList<>();
         for (String needle : needles) wanted.add(needle.getBytes(StandardCharsets.UTF_8));
+        List<byte[]> one = new ArrayList<>();
+        for (String needle : any) one.add(needle.getBytes(StandardCharsets.UTF_8));
+        int[] left = {limit};
         return pick(b, (start, end, firstEnd) -> {
+            if (left[0] <= 0) return false;
             for (byte[] needle : wanted) {
                 if (!holds(b, start, end, needle)) return false;
             }
-            return true;
+            boolean found = one.isEmpty();
+            for (int i = 0; i < one.size() && !found; i++) found = holds(b, start, end, one.get(i));
+            if (found) left[0]--;
+            return found;
         });
+    }
+
+    // id and trigger of every row whose first two cells are plain text, without building the other cells
+    public static List<String[]> heads(byte[] b) {
+        List<String[]> heads = new ArrayList<>();
+        pick(b, (start, end, firstEnd) -> {
+            while (start < firstEnd && b[start] == '\r') start++;
+            int from = firstEnd + 1;
+            int to = from;
+            while (to < end && b[to] != ',' && b[to] != '\n' && b[to] != '\r') to++;
+            if (start < firstEnd && from < to && b[start] != '#' && plain(b, start, firstEnd) && plain(b, from, to)) {
+                heads.add(new String[]{new String(b, start, firstEnd - start, StandardCharsets.US_ASCII).trim(), new String(b, from, to - from, StandardCharsets.US_ASCII).trim()});
+            }
+            return false;
+        });
+        return heads;
+    }
+
+    private static boolean plain(byte[] b, int start, int end) {
+        for (int i = start; i < end; i++) {
+            if (b[i] <= 0 || b[i] == '"') return false;
+        }
+        return true;
     }
 
     private interface RowTest {

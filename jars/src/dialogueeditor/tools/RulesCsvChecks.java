@@ -170,6 +170,12 @@ public final class RulesCsvChecks {
         require(held.rows().size() == 1 && held.row("a3") != null && held.row("a3").value(4).equals("curly, cell\na1,"), "rows that hold every needle, any case");
         require(RulesCsv.rowsWith(bytes(file), List.of("a1")).rows().size() == 4, "a needle matches anywhere in a row, comment rows too");
         require(RulesCsv.rowsWith(bytes(file), List.of("nowhere")).rows().isEmpty(), "no row holds the needle");
+        require(RulesCsv.rowsWith(bytes(file), List.of("a1"), List.of(), 2).rows().size() == 2, "a needle read stops at its limit");
+        RulesCsv either = RulesCsv.rowsWith(bytes(file), List.of("a"), List.of("curly", "LAST"), 9);
+        require(either.rows().size() == 2 && either.row("a3") != null && either.row("a10") != null, "rows that hold one of the other needles");
+        List<String[]> heads = RulesCsv.heads(bytes(file));
+        require(heads.size() == 3 && heads.get(0)[0].equals("a1") && heads.get(0)[1].equals("X") && heads.get(2)[0].equals("a10") && heads.get(2)[1].equals("Z"),
+                "heads of the rows with plain first cells, no comment rows");
         require(part.rows().size() == 2 && part.row("a1") == null, "only the named rows");
         require(part.row("a2").value(4).equals("say \"a3,\"\nmore") && part.row("a3").value(4).equals("curly, cell\na1,"), "named rows read whole");
         require(part.line(part.row("a2")) == 6 && part.line(part.row("a3")) == 8, "lines count cell line breaks");
@@ -303,6 +309,7 @@ public final class RulesCsvChecks {
         require(edited > 0, path + " has rows to edit");
         checkRowsOfFile(path, original, csv);
         checkRowsWith(path, original, csv);
+        checkHeads(path, original);
         System.out.println(path + ": " + rows.size() + " rows, parsed in " + parseMs + " ms, " + edited + " edits verified");
     }
 
@@ -330,6 +337,31 @@ public final class RulesCsvChecks {
             require(found.equals(expected), path + " rows on " + name + " by needle match the full read");
             System.out.println(path + ": " + expected.size() + " rows on " + name + " of " + part.rows().size() + " read, " + ms + " ms");
         }
+    }
+
+    // the two cell read gives id and trigger of every row a full read has, quoted cells aside
+    private static void checkHeads(Path path, byte[] original) {
+        RulesCsv csv = RulesCsv.parse(original);
+        int id = csv.column("id");
+        int trigger = csv.column("trigger");
+        List<String> expected = new ArrayList<>();
+        for (RulesCsv.Row row : csv.rows()) {
+            String rowId = row.value(id);
+            String rowTrigger = row.value(trigger);
+            if (row.comment() || rowId == null || rowTrigger == null || rowId.trim().isEmpty() || rowTrigger.trim().isEmpty()) continue;
+            if (plain(rowId) && plain(rowTrigger)) expected.add(rowId.trim() + " " + rowTrigger.trim());
+        }
+        long start = System.nanoTime();
+        List<String[]> heads = RulesCsv.heads(original);
+        long ms = (System.nanoTime() - start) / 1_000_000;
+        List<String> found = new ArrayList<>();
+        for (String[] head : heads) found.add(head[0] + " " + head[1]);
+        require(found.equals(expected), path + " heads match the full read");
+        System.out.println(path + ": " + found.size() + " heads, " + ms + " ms");
+    }
+
+    private static boolean plain(String cell) {
+        return cell.chars().allMatch(c -> c > 0 && c < 128 && c != '"' && c != ',' && c != '\n');
     }
 
     private static List<String> values(RulesCsv.Row row) {

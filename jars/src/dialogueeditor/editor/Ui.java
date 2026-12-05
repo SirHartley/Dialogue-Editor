@@ -30,6 +30,7 @@ final class Ui {
     static final String INS15 = Fonts.DEFAULT_SMALL;
     static final String ORB12 = Fonts.ORBITRON_12;
     static final Color GREEN = new Color(50, 130, 0);
+    static final Color RED = new Color(160, 30, 20);
 
     private Ui() {
     }
@@ -150,7 +151,7 @@ final class Ui {
     static String fit(String s, String font, float w) {
         String line = s.replace('\n', ' ');
         float max = w - 2f;
-        if (width(line, font) <= max) return line;
+        if (line.isEmpty() || width(line, font) <= max) return line;
         int lo = 0;
         int hi = line.length();
         while (lo < hi) {

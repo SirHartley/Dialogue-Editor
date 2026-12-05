@@ -80,6 +80,11 @@ public final class ConversationHistory {
         if (current == dialog) shownOptions = current.getOptionPanel().getSavedOptionList();
     }
 
+    // a trigger fired by hand counts to the open step: the options it left are the step's
+    public static void firedByHand(InteractionDialogAPI current) {
+        ended(current);
+    }
+
     static void dismissed(Object closed) {
         if (closed == dialog) clear();
     }
@@ -92,10 +97,27 @@ public final class ConversationHistory {
     static void changing(Object self, Object key) {
         if (!(self instanceof MemoryAPI memory) || !(key instanceof String name)) return;
         Map<String, Slot> slots = steps.get(steps.size() - 1).before().computeIfAbsent(memory, m -> new HashMap<>());
-        if (slots.containsKey(name)) return;
+        if (!slots.containsKey(name)) slots.put(name, slot(memory, name));
+    }
+
+    private static Slot slot(MemoryAPI memory, String name) {
         boolean present = memory.contains(name);
-        slots.put(name, new Slot(present, present ? memory.get(name) : null, memory.getExpire(name),
-                new LinkedHashSet<>(memory.getRequired(name))));
+        return new Slot(present, present ? memory.get(name) : null, memory.getExpire(name), new LinkedHashSet<>(memory.getRequired(name)));
+    }
+
+    // a change made by hand belongs to no step: Back keeps it, also where a step wrote the key before
+    public static void outside(MemoryAPI memory, String key, Runnable change) {
+        boolean was = restoring;
+        restoring = true;
+        try {
+            change.run();
+        } finally {
+            restoring = was;
+        }
+        for (Step step : steps) {
+            Map<String, Slot> slots = step.before().get(memory);
+            if (slots != null && slots.containsKey(key)) slots.put(key, slot(memory, key));
+        }
     }
 
     static void clearing(Object self) {
