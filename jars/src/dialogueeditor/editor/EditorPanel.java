@@ -210,6 +210,7 @@ public final class EditorPanel {
         for (RuleAPI rule : rules) wanted.add(new RuleFiles.Wanted(rule.getId(), rule.getTrigger(), rule.getText()));
         for (DialogueTracker.Shown paragraph : shown) {
             RuleAPI rule = paragraph.rule();
+            if (paragraph.callers() != null) continue;
             if (rule == null) wanted.add(new RuleFiles.Wanted(paragraph.ruleId(), null, null));
             else wanted.add(new RuleFiles.Wanted(rule.getId(), rule.getTrigger(), rule.getText()));
         }
@@ -224,6 +225,10 @@ public final class EditorPanel {
         unfolded.clear();
         entries = new ArrayList<>(options(rules, lookup));
         for (DialogueTracker.Shown paragraph : shown) {
+            if (paragraph.callers() != null) {
+                entries.add(new CodeEntry(paragraph));
+                continue;
+            }
             RuleAPI rule = paragraph.rule();
             RuleFiles.Source source = lookup.source(paragraph.ruleId(), rule == null ? null : rule.getTrigger());
             entries.add(paragraph.command() == null ? new TextEntry(paragraph, source) : new CommandTextEntry(paragraph, source));
@@ -428,7 +433,7 @@ public final class EditorPanel {
 
     // a name nothing knows or odd text is named in the status line and blocks nothing; runs per edit and when the caret leaves a name, so the panel is only built again when the line changes
     private void warnField() {
-        String warning = field == null ? null : checkField(field.typing(), field.caret());
+        String warning = field == null || selectedEntry() instanceof CodeEntry ? null : checkField(field.typing(), field.caret());
         if (Objects.equals(warning, fieldWarning)) return;
         if (warning != null && (status.isEmpty() || status.equals(fieldWarning))) setStatus(warning, Misc.getHighlightColor());
         else if (warning == null && status.equals(fieldWarning)) setStatus("", Ui.gray());
@@ -571,8 +576,10 @@ public final class EditorPanel {
         float textW = w - 3f * PAD - buttonW;
         RuleFiles.RuleFile target = copyable ? copyTarget(entry.source) : null;
         String reason = target == null ? null : RuleFiles.copyBlock(entry.source.file(), target);
-        Ui.line(strip, PAD, 6f, textW, LINE_H, entry.ruleId, Ui.text());
-        Ui.line(strip, PAD, 30f, w - 2f * PAD, LINE_H, reason != null ? reason : entry.state(), reason != null || entry.blocked() ? Ui.neg() : Ui.gray());
+        LabelAPI id = Ui.line(strip, PAD, 6f, textW, LINE_H, entry.ruleId, Ui.text());
+        boolean code = entry instanceof CodeEntry;
+        Ui.line(strip, PAD, 30f, w - 2f * PAD, LINE_H, reason != null ? reason : entry.state(), reason != null || entry.blocked() && !code ? Ui.neg() : Ui.gray());
+        if (code) Ui.tooltip(strip, (UIComponentAPI) id, 360f, TooltipMakerAPI.TooltipLocation.ABOVE, "Added by", ((CodeEntry) entry).callers().toArray(new String[0]));
         if (!copyable && reloadable(entry)) {
             RuleFiles.RuleFile file = entry.source.file();
             ButtonAPI reload = Ui.button(strip, buttonX, buttonY, buttonW, "Reload file", Ui.base(), Ui.dark(), () -> reloadFile(file));

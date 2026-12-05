@@ -2,6 +2,10 @@ package dialogueeditor.tracking;
 
 import com.fs.starfarer.api.campaign.TextPanelAPI;
 import com.fs.starfarer.api.campaign.rules.RuleAPI;
+import com.fs.starfarer.api.impl.campaign.rulecmd.AddText;
+import com.fs.starfarer.api.impl.campaign.rulecmd.AddTextSmall;
+import com.fs.starfarer.api.impl.campaign.rulecmd.FireAll;
+import com.fs.starfarer.api.impl.campaign.rulecmd.FireBest;
 import com.fs.starfarer.api.ui.LabelAPI;
 import com.fs.starfarer.api.util.Misc;
 
@@ -17,6 +21,9 @@ public final class DialogueTracker {
 
     private static final int RULE_LIMIT = 200;
     private static final int SHOWN_LIMIT = 80;
+    private static final int CALLERS = 3;
+    // their paragraphs are claimed as rule text by the redirects
+    private static final Set<String> RULE_TEXT = Set.of(FireBest.class.getName(), FireAll.class.getName(), AddText.class.getName(), AddTextSmall.class.getName());
 
     private static final ArrayDeque<RuleAPI> rules = new ArrayDeque<>();
     private static final ArrayDeque<Shown> shown = new ArrayDeque<>();
@@ -25,7 +32,7 @@ public final class DialogueTracker {
     private static RuleAPI lastRule;
     private static String lastText;
 
-    // command is null for the rule's own text, raw is what the rule holds before token replacement
+    // command is null for the rule's own text, raw is what the rule holds before token replacement; callers is set for text code added, nearest first
     public static final class Shown {
 
         private final TextPanelAPI panel;
@@ -33,15 +40,22 @@ public final class DialogueTracker {
         private final RuleAPI rule;
         private final String command;
         private final LabelAPI label;
+        private final List<String> callers;
         private String raw;
 
-        private Shown(TextPanelAPI panel, String ruleId, RuleAPI rule, String command, String raw, LabelAPI label) {
+        private Shown(TextPanelAPI panel, String ruleId, RuleAPI rule, String command, String raw, LabelAPI label, List<String> callers) {
             this.panel = panel;
             this.ruleId = ruleId;
             this.rule = rule;
             this.command = command;
             this.raw = raw;
             this.label = label;
+            this.callers = callers;
+        }
+
+        // null for rules text
+        public List<String> callers() {
+            return callers;
         }
 
         public TextPanelAPI panel() {
@@ -99,16 +113,38 @@ public final class DialogueTracker {
     public static void ruleText(Object panel, Object ruleId, Object label) {
         if (!(panel instanceof TextPanelAPI textPanel) || !(label instanceof LabelAPI paragraph)) return;
         if (lastRule == null || lastText == null || !lastRule.getId().equals(ruleId)) return;
-        add(new Shown(textPanel, lastRule.getId(), lastRule, null, lastText, paragraph));
+        add(new Shown(textPanel, lastRule.getId(), lastRule, null, lastText, paragraph, null));
     }
 
     public static void commandText(Object panel, Object ruleId, String command, Object params, Object label) {
         if (!(panel instanceof TextPanelAPI textPanel) || !(label instanceof LabelAPI paragraph) || !(ruleId instanceof String id)) return;
         if (!(params instanceof List<?> tokens) || tokens.isEmpty() || !(tokens.get(0) instanceof Misc.Token token)) return;
-        add(new Shown(textPanel, id, rule(id), command, token.string, paragraph));
+        add(new Shown(textPanel, id, rule(id), command, token.string, paragraph, null));
     }
 
+    // the nearest frames outside the panel, PatchLib, this mod and the jdk name the code
+    public static void codeText(Object panel, Object label) {
+        if (!(panel instanceof TextPanelAPI textPanel) || !(label instanceof LabelAPI paragraph)) return;
+        String own = panel.getClass().getName();
+        List<StackWalker.StackFrame> frames = StackWalker.getInstance().walk(stream -> stream.filter(frame -> !skipped(frame.getClassName(), own)).limit(CALLERS).toList());
+        if (frames.isEmpty() || RULE_TEXT.contains(frames.get(0).getClassName())) return;
+        List<String> callers = new ArrayList<>();
+        for (StackWalker.StackFrame frame : frames) {
+            String name = frame.getClassName();
+            String where = name.substring(name.lastIndexOf('.') + 1) + "." + frame.getMethodName();
+            callers.add(frame.getLineNumber() > 0 ? where + " line " + frame.getLineNumber() : where);
+        }
+        add(new Shown(textPanel, null, null, null, paragraph.getText(), paragraph, callers));
+    }
+
+    private static boolean skipped(String name, String panel) {
+        return name.equals(panel) || name.startsWith("dialogueeditor.") || name.startsWith("patchlib.") || name.startsWith("java.") || name.startsWith("jdk.")
+                || name.startsWith("sun.");
+    }
+
+    // a rule's paragraph takes the place of the code entry made for the same label a moment before
     private static void add(Shown entry) {
+        shown.removeIf(other -> other.label == entry.label);
         shown.addLast(entry);
         while (shown.size() > SHOWN_LIMIT) shown.removeFirst();
     }
@@ -117,6 +153,11 @@ public final class DialogueTracker {
     public static void newStep(TextPanelAPI panel) {
         shown.removeIf(entry -> entry.panel == panel);
         fired.clear();
+    }
+
+    // the panel dropped its paragraphs
+    public static void cleared(Object panel) {
+        shown.removeIf(entry -> entry.panel == panel);
     }
 
     // every rule FireBest and FireAll applied in the current step, in that order, a rule once per time it fired

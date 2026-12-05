@@ -26,6 +26,7 @@ Added - Overridden rows show the loaded copy and name the copies that did not lo
 Added - Back: returns the dialog to the step before the last option click
 Added - Edit rule text, AddText lines, option labels and option colours, shown in the dialog at once
 Added - Text variants: the arrow in front of a text lists its OR variants, add or remove one
+Added - Text added by code is listed as Code, with the class and line that added it
 Added - Advanced view: edit a row's id, trigger, conditions, script, text and options as a form
 Added - Advanced view: New row, Duplicate, and Add row for an option no row answers
 Added - Advanced view lists commands, triggers and option ids as you type
