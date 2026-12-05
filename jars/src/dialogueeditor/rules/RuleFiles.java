@@ -17,12 +17,16 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.UnaryOperator;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 // java.nio.file.Files and java.io.File are blocked by the script class loader, FileChannel is not
 public final class RuleFiles {
@@ -32,6 +36,12 @@ public final class RuleFiles {
     // the game's own files change only through write while the game runs
     private static final Map<Path, byte[]> vanillaBytes = new HashMap<>();
     private static final Map<Path, Set<String>> names = new HashMap<>();
+    private static final Map<Path, List<String[]>> heads = new HashMap<>();
+
+    // the trigger of an option click; a row answers the option its conditions compare $option with
+    public static final String CLICK = "DialogOptionSelected";
+    public static final Pattern OPTION = Pattern.compile("\\$option\\s*==\\s*(\\S+)");
+    private static final String[] SEARCHED = {"text", "options", "script", "conditions", "trigger", "id"};
 
     // order is the mod's place in the load order; modId is null and order is last for the game's own files
     public record RuleFile(Path path, String modName, String relative, boolean vanilla, boolean replaces, String modId, int order) {
@@ -119,6 +129,15 @@ public final class RuleFiles {
     }
 
     public record Names(RuleFile file, Set<String> names) {
+    }
+
+    public record Candidates(List<String> ids, boolean more) {
+
+    }
+
+    // line is the line of the cell that holds the text, at the place of the text in it
+    public record Found(Source source, String column, String line, int at) {
+
     }
 
     // trigger and text are null when the loaded rule is not known
@@ -216,6 +235,139 @@ public final class RuleFiles {
         return rows;
     }
 
+    // ids of the first rows whose bytes hold the text, files in merge order; the text may sit in a copy the game did not load, so the caller checks the loaded row with held
+    public static Candidates candidates(String text, int limit) {
+        List<String> needles = new ArrayList<>();
+        // a quote is doubled in the file
+        for (String part : text.split("\"")) {
+            if (!part.isBlank()) needles.add(part);
+        }
+        Set<String> ids = new LinkedHashSet<>();
+        boolean more = false;
+        for (RuleFile file : needles.isEmpty() ? List.<RuleFile>of() : files()) {
+            try {
+                RulesCsv csv = RulesCsv.rowsWith(bytes(file), needles, List.of(), limit + 1);
+                int id = csv.column("id");
+                for (RulesCsv.Row row : csv.rows()) {
+                    String rowId = row.value(id);
+                    if (row.comment() || rowId == null || rowId.isEmpty()) continue;
+                    if (ids.size() < limit) ids.add(rowId);
+                    else more |= !ids.contains(rowId);
+                }
+            } catch (IOException | RuntimeException ex) {
+                // a file that can't be read has no rows to show
+            }
+        }
+        return new Candidates(new ArrayList<>(ids), more);
+    }
+
+    // the first cell of the row that holds the text, case ignored; null when none does
+    public static Found held(Source source, String text) {
+        String wanted = text.toLowerCase(Locale.ROOT);
+        for (String column : SEARCHED) {
+            String cell = column.equals("id") ? source.rowId() : source.cell(column);
+            int at = cell.toLowerCase(Locale.ROOT).indexOf(wanted);
+            if (at < 0 || at >= cell.length()) continue;
+            int start = cell.lastIndexOf('\n', at) + 1;
+            int end = cell.indexOf('\n', at);
+            String line = cell.substring(start, end < 0 ? cell.length() : end);
+            int lead = 0;
+            while (lead < at - start && Character.isWhitespace(line.charAt(lead))) lead++;
+            return new Found(source, column, line.substring(lead).stripTrailing(), at - start - lead);
+        }
+        return null;
+    }
+
+    // rows per trigger over all rules files, an id counted once; a file is scanned once until forgetNames or a write
+    public static Map<String, Integer> triggers() {
+        Map<String, Set<String>> ids = new TreeMap<>();
+        for (RuleFile file : files()) {
+            List<String[]> rows = heads.get(file.path());
+            if (rows == null) {
+                try {
+                    rows = RulesCsv.heads(bytes(file));
+                } catch (IOException ex) {
+                    continue;
+                } catch (RuntimeException ex) {
+                    rows = List.of();
+                }
+                heads.put(file.path(), rows);
+            }
+            for (String[] row : rows) ids.computeIfAbsent(row[1], trigger -> new HashSet<>()).add(row[0]);
+        }
+        Map<String, Integer> counts = new TreeMap<>();
+        for (var entry : ids.entrySet()) counts.put(entry.getKey(), entry.getValue().size());
+        return counts;
+    }
+
+    // triggers that the rows answering these option clicks fire from their scripts, each with the first row that fires it
+    public static Map<String, String> firedBy(Collection<String> options) {
+        Map<String, String> result = new LinkedHashMap<>();
+        if (options.isEmpty()) return result;
+        Set<String> ids = new LinkedHashSet<>();
+        for (RuleFile file : files()) {
+            try {
+                RulesCsv csv = RulesCsv.rowsWith(bytes(file), List.of(CLICK, "Fire"), options, Integer.MAX_VALUE);
+                int id = csv.column("id");
+                int trigger = csv.column("trigger");
+                for (RulesCsv.Row row : csv.rows()) {
+                    String rowId = row.value(id);
+                    String rowTrigger = row.value(trigger);
+                    if (!row.comment() && rowId != null && !rowId.isEmpty() && rowTrigger != null && rowTrigger.trim().equals(CLICK)) ids.add(rowId);
+                }
+            } catch (IOException | RuntimeException ex) {
+                // a file that can't be read has no rows to show
+            }
+        }
+        List<Wanted> wanted = new ArrayList<>();
+        for (String id : ids) wanted.add(new Wanted(id, CLICK, null));
+        Lookup lookup = find(wanted);
+        for (String id : ids) {
+            Source source = lookup.source(id, CLICK);
+            if (source == null || !source.cell("trigger").trim().equals(CLICK)) continue;
+            boolean answers = false;
+            Matcher option = OPTION.matcher(source.cell("conditions"));
+            while (option.find() && !answers) answers = options.contains(option.group(1));
+            if (!answers) continue;
+            for (RowEdits.ScriptLine line : RowEdits.script(source.cell("script"))) {
+                if (fires(line) != null) result.putIfAbsent(line.arg(0), id);
+            }
+        }
+        return result;
+    }
+
+    // FireAll when a script in a rules file fires the trigger that way, else FireBest when one fires it; null when no script does
+    public static String firedWith(String trigger) {
+        String found = null;
+        for (RuleFile file : files()) {
+            try {
+                RulesCsv csv = RulesCsv.rowsWith(bytes(file), List.of("Fire", trigger));
+                int script = csv.column("script");
+                for (RulesCsv.Row row : csv.rows()) {
+                    if (row.comment()) continue;
+                    for (RowEdits.ScriptLine line : RowEdits.script(row.value(script))) {
+                        if (fires(line) == null || !line.arg(0).equals(trigger)) continue;
+                        if (line.command().equals("FireAll")) return "FireAll";
+                        found = "FireBest";
+                    }
+                }
+            } catch (IOException | RuntimeException ex) {
+                // a file that can't be read fires nothing
+            }
+        }
+        return found;
+    }
+
+    // the trigger a script line fires by name, null for any other line
+    private static String fires(RowEdits.ScriptLine line) {
+        boolean fire = line.command().equals("FireBest") || line.command().equals("FireAll");
+        return fire && line.arg(0) != null && !line.arg(0).startsWith("$") ? line.arg(0) : null;
+    }
+
+    private static byte[] bytes(RuleFile file) throws IOException {
+        return file.vanilla() ? vanilla(file.path()) : read(file.path());
+    }
+
     private static String key(String id, String trigger) {
         return trigger == null ? id : id + "\n" + trigger;
     }
@@ -288,6 +440,7 @@ public final class RuleFiles {
     // mods' files change outside the game; the game's own copy only through write
     public static void forgetNames() {
         names.keySet().removeIf(path -> !vanillaBytes.containsKey(path));
+        heads.keySet().removeIf(path -> !vanillaBytes.containsKey(path));
     }
 
     public static boolean exists(RuleFile file) {
@@ -337,6 +490,7 @@ public final class RuleFiles {
             channel.force(true);
             if (file.vanilla()) vanillaBytes.put(file.path(), bytes);
             names.remove(file.path());
+            heads.remove(file.path());
         } catch (NoSuchFileException ex) {
             throw new IOException("the mod has no folder for " + file.relative() + ", create it first");
         }

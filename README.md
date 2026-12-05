@@ -12,6 +12,8 @@ Under **Tools**, the **Trace** tab lists every rule the current step fired, in o
 
 The **Memory** tab lists the keys of one memory of the dialog (local, entity, market, faction, global, player) with value and expiry. Type to filter. Select a key to change its value with **Set** or remove it with **Unset**; a full `$name` that is not set yet gets a row of its own. Back keeps what you set here, so a step can be run again with it.
 
+The **Find** tab searches every loaded row for the typed text: text, options, script, conditions, trigger and id. **Open** shows the selected row's text in the Edit view, also when it is not on screen; such an edit is written on Save and shows in the game after a restart.
+
 **Back** returns the dialog to the step before the last option click and runs it again, with its text, options and rules memory, so you can edit text from earlier in the conversation. The history lasts until the dialog closes.
 
 ## Requirements

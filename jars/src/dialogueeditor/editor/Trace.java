@@ -21,8 +21,8 @@ final class Trace {
 
     private static final int SHOWN = 8;
     // the click trigger holds most rows of the game; only the rows for the clicked option are read
-    private static final String CLICK = "DialogOptionSelected";
-    private static final Pattern OPTION = Pattern.compile("\\$option\\s*==\\s*(\\S+)");
+    private static final String CLICK = RuleFiles.CLICK;
+    private static final Pattern OPTION = RuleFiles.OPTION;
 
     // score is empty when the row or its conditions can't be read
     record Fired(RuleAPI rule, RuleFiles.Source source, String score) {

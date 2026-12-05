@@ -84,8 +84,8 @@ public final class EditorPanel {
     private String targetId;
     private TooltipMakerAPI modsElement;
     private float modsOffset;
-    private static final String[] TABS = {"Trace", "Memory", "Mods"};
-    private final ToolTab[] toolTabs = {null, new MemoryTab(this), null};
+    private static final String[] TABS = {"Trace", "Memory", "Find", "Mods"};
+    private final ToolTab[] toolTabs = {null, new MemoryTab(this), new FindTab(this), null};
     private int tab;
     private boolean memoryChanged;
     private List<Trace.Fired> fired = new ArrayList<>();
@@ -181,15 +181,7 @@ public final class EditorPanel {
             else wanted.add(new RuleFiles.Wanted(rule.getId(), rule.getTrigger(), rule.getText()));
         }
         RuleFiles.Lookup lookup = RuleFiles.find(wanted);
-        lookup.replace(PendingEdits::copyOf);
-        List<String> errors = new ArrayList<>(lookup.errors());
-        for (RuleFiles.Source source : lookup.sources()) {
-            try {
-                PendingEdits.replay(source);
-            } catch (RowEdits.EditException ex) {
-                errors.add(source.file().label() + ", row " + source.rowId() + ": " + ex.getMessage());
-            }
-        }
+        List<String> errors = pending(lookup);
 
         targetId = ModLocks.target();
         fired = Trace.fired(lookup);
@@ -206,6 +198,20 @@ public final class EditorPanel {
         if (!errors.isEmpty()) setStatus(errors.get(0), Ui.neg());
         select(entries.isEmpty() ? -1 : 0);
         warnVanilla();
+    }
+
+    // staged copies and edits go over what the files hold; returns what could not be read or replayed
+    static List<String> pending(RuleFiles.Lookup lookup) {
+        lookup.replace(PendingEdits::copyOf);
+        List<String> errors = new ArrayList<>(lookup.errors());
+        for (RuleFiles.Source source : lookup.sources()) {
+            try {
+                PendingEdits.replay(source);
+            } catch (RowEdits.EditException ex) {
+                errors.add(source.file().label() + ", row " + source.rowId() + ": " + ex.getMessage());
+            }
+        }
+        return errors;
     }
 
     // once per install, the first time an open editor lists a vanilla row that can be edited
@@ -225,6 +231,9 @@ public final class EditorPanel {
     private void reload() {
         stale = false;
         load();
+        for (ToolTab toolTab : toolTabs) {
+            if (toolTab != null) toolTab.stepChanged();
+        }
         listElement = null;
         listOffset = 0f;
         rebuild();
@@ -303,6 +312,27 @@ public final class EditorPanel {
     // the token list shows memory values, so it is read again when the Edit view comes back
     void memoryChanged() {
         memoryChanged = true;
+        for (ToolTab toolTab : toolTabs) {
+            if (toolTab != null) toolTab.memoryChanged();
+        }
+    }
+
+    // a trigger fired by hand added text or options: the step is read again on the next frame
+    void stepFired() {
+        stale = true;
+    }
+
+    List<String> optionIds() {
+        List<String> ids = new ArrayList<>();
+        for (Entry entry : entries) {
+            if (entry instanceof OptionEntry option) ids.add(option.id());
+        }
+        return ids;
+    }
+
+    void failed(String what, RuntimeException ex) {
+        log.error("Dialogue editor: " + what + " failed", ex);
+        status("Error, see starsector.log: " + ex, Ui.neg());
     }
 
     // a name nothing knows is named in the status line and blocks nothing; runs per edit and when the caret leaves a name, so the panel is only built again when the line changes
@@ -528,10 +558,9 @@ public final class EditorPanel {
         Trace.Rivals lost = rivals.computeIfAbsent(index, key -> Trace.rivals(entry, fired, dialog));
         tooltip.addPara(entry.rule().getId(), Misc.getHighlightColor(), 0f);
         LabelAPI head = tooltip.addPara(lost.head(), 10f);
-        int score = lost.score().isEmpty() ? -1 : lost.head().indexOf(" with score " + lost.score());
-        if (score >= 0) {
+        if (!lost.score().isEmpty() && lost.head().contains(" with score " + lost.score())) {
             head.setHighlightColor(Misc.getHighlightColor());
-            head.setHighlight(score + 12, score + 12 + lost.score().length());
+            head.highlightLast(lost.score());
         }
         float idW = (float) Math.floor((w - 10f) * 0.42f);
         for (int i = 0; i < lost.rows().size(); i++) {
@@ -544,25 +573,34 @@ public final class EditorPanel {
         if (lost.foot() != null) tooltip.addPara(lost.foot(), Ui.gray(), 6f);
     }
 
-    // the row's own entry when the step shows one, else its text variants join the list until the list is read again
     private void open(Trace.Fired row) {
-        String id = row.rule().getId();
+        open(row.rule(), row.source());
+    }
+
+    // the row's own entry when the step shows one, else its text variants join the list until the list is read again; rule is null for a row no rule in memory came from
+    void open(RuleAPI rule, RuleFiles.Source found) {
+        String id = found.rowId();
+        // one source per row, or two entries would stage edits against different copies of its cells
+        RuleFiles.Source source = found;
+        for (Entry entry : entries) {
+            if (entry.source != null && entry.ruleId.equals(id) && entry.source.file().equals(found.file())) source = entry.source;
+        }
         int at = -1;
         for (int i = 0; i < entries.size() && at < 0; i++) {
             if (entries.get(i).ruleId.equals(id) && !(entries.get(i) instanceof OptionEntry)) at = i;
+        }
+        if (at < 0) {
+            List<Entry> added = RuleTextEntry.of(rule, source);
+            if (!added.isEmpty()) at = entries.size();
+            entries.addAll(added);
         }
         for (int i = 0; i < entries.size() && at < 0; i++) {
             if (entries.get(i).ruleId.equals(id)) at = i;
         }
         if (at < 0) {
-            List<Entry> added = RuleTextEntry.of(row.rule(), row.source());
-            if (added.isEmpty()) {
-                setStatus(id + " has no text and no option on screen.", Misc.getHighlightColor());
-                rebuild();
-                return;
-            }
-            at = entries.size();
-            entries.addAll(added);
+            setStatus(id + " has no text and no option on screen.", Misc.getHighlightColor());
+            rebuild();
+            return;
         }
         tools = false;
         select(at);

@@ -23,6 +23,7 @@ Technical routing for the current implementation, checked against game `0.98.5a-
 | Trace tab misses a rule, shows a wrong score or a wrong reason in the popup | `tracking/DialogueTracker.fired` (filled by `RulePickPatch`, emptied by `newStep`) -> `editor/Trace.fired` / `rivals` -> `rules/RuleFiles.onTrigger` -> `rules/RulesCsv.rowsWith`; conditions run through `editor/LiveRules.condition` / `passes`; [trace contract](#trace) |
 | Open in the Tools view picks the wrong entry or adds none | `editor/EditorPanel.open` -> `editor/RuleTextEntry.of` |
 | Memory tab shows a wrong value or expiry, or Back drops a value set there | `editor/MemoryTab` (the dialog plugin's memory map through `editor/LiveRules.memory`) -> `tracking/ConversationHistory.outside`; [memory tab contract](#memory-tab) |
+| Find misses a row, lists one twice or marks the wrong letters | `editor/FindTab.search` -> `rules/RuleFiles.candidates` (`rules/RulesCsv.rowsWith` per file) -> `RuleFiles.find` -> `EditorPanel.pending` -> `RuleFiles.held`; [find contract](#find) |
 | A Tools tab loses its scroll place or its field loses the typed text on a rebuild | `editor/ToolTab` (`keepScroll` / `restoreScroll` from `EditorPanel.rebuild`); a tab keeps its fields as members and adds them again on each build |
 | Mods tab lists the wrong mods | `editor/EditorPanel.buildMods` -> `rules/RuleFiles.mods` |
 | An entry names the wrong mod, file or line, or misses a copy that did not load | `editor/EditorPanel.load` -> `rules/RuleFiles.find` -> `rules/RuleFiles.files` (merge order) -> `rules/RulesCsv.rows` -> `rules/RulesIndex.pick`; [rules merge contract](#rules-merge) |
@@ -85,9 +86,9 @@ Use `rg --files jars/src/dialogueeditor` for the complete inventory.
 | `rules/RulesIndex.java` | The game's merge for one row: `pick` returns the copy the game loaded and the copies it dropped, `matches` compares a file row with the loaded rule. No game types |
 | `rules/ScriptTokens.java` | Port of `Misc.tokenize` with token spans, `quote`, `plainOrQuoted`. No game types |
 | `rules/RowEdits.java` | Cell level edits: text variants, option labels, script line arguments, `SetOptionColor` lines, highlight detection, the review note. No game types |
-| `rules/RulesCsv.java` (partial reads) | `rows` (rows by id) and `rowsWith` (rows whose bytes hold every needle, any letter case); both walk the bytes with the loader's quote rules and build cells only for the picked rows |
+| `rules/RulesCsv.java` (partial reads) | `rows` (rows by id), `rowsWith` (rows whose bytes hold every needle, any letter case, optionally one of a second list, up to a limit) and `heads` (id and trigger of every row with plain first cells); all walk the bytes with the loader's quote rules and build cells only for the picked rows |
 | `rules/RuleNames.java` | `scan`: the `$names` written in a rules file; `end`: where a name ends in text. No game types |
-| `rules/RuleFiles.java` | `onTrigger` (the merged rows of one trigger), `names` (the `$names` per rules file, scanned once until `forgetNames` or a `write`), `files` (per path of the merged `rules` setting: enabled mods in load order, then the game's own copy), `find` (a `Source` per wanted rule: file, line, cells, files with dropped copies), `mods` (mods with a rules file in load order, then the game), `fileOf`, `copyBlock` (why a copy in a target file would not load), `read` and `write` with `FileChannel`; `write` creates a missing file but not a missing folder. The game's files are read once per session and the cache follows `write` |
+| `rules/RuleFiles.java` | `onTrigger` (the merged rows of one trigger), `candidates` and `held` (rows that hold a text), `names` (the `$names` per rules file, scanned once until `forgetNames` or a `write`), `files` (per path of the merged `rules` setting: enabled mods in load order, then the game's own copy), `find` (a `Source` per wanted rule: file, line, cells, files with dropped copies), `mods` (mods with a rules file in load order, then the game), `fileOf`, `copyBlock` (why a copy in a target file would not load), `read` and `write` with `FileChannel`; `write` creates a missing file but not a missing folder. The game's files are read once per session and the cache follows `write` |
 
 ### `editor`
 
@@ -106,6 +107,7 @@ Use `rg --files jars/src/dialogueeditor` for the complete inventory.
 | `editor/Trace.java` | `fired` (the step's rules with source and score) and `rivals` (the rows on a fired rule's trigger that did not fire, each with its score, its first failed condition or "command, not checked") |
 | `editor/ToolTab.java` | Base of a Tools tab built outside `EditorPanel`: `build`, `stepChanged`, `advance`, the scroll list with its kept offset, selectable rows |
 | `editor/MemoryTab.java` | Memory tab: scope toggles, filter, key table (value, expiry), strip with value field, Set and Unset |
+| `editor/FindTab.java` | Find tab: search field, hit cards (matching line, row id, cell, mod, file, line), strip with Open |
 | `editor/RuleTextEntry.java` | A text variant of a row that is not on screen, opened from the Tools view; live edit sets the rule's text list when the rule is in memory |
 | `editor/Tokens.java` | The `$names` of the selected entry's dialog: `of` (generator tokens, printing memory keys), `match` (the list for what is typed), `spans` (known and unknown names in a text), `unknown` (status line with the closest name) |
 | `editor/MultilineTextField.java` | Copy of Illustrated.Entities' text field with `$` and `%` allowed. With `tokens(...)` it draws `$names` in their colour and shows the token list under the caret; `onEdit` and `onApply` (Ctrl+Enter) call back into the panel; `oneLine` makes Enter run an action, `hint` shows gray text while empty |
@@ -185,6 +187,13 @@ Read in `com.fs.starfarer.campaign.rules.Rules`, the merged spreadsheet loader i
 - A rules script stores every assigned value as the text it was written as (`$x = true` holds the String `true`); values set from Java keep their type. Set keeps the type the key has (Boolean, Float, Double, Integer, Long, else text) and its expiry; a key that is not set gets text. Other values can only be unset.
 - Set and Unset run through `ConversationHistory.outside`: the change is not journaled, and every step that journaled the key gets the new state as its "before", so Back does not undo it.
 - At most 100 keys are listed; global memory holds thousands in a long game.
+
+### Find
+
+- A search reads the bytes of every rules file for the typed text (`RulesCsv.rowsWith`, ASCII letters in either case) and parses only the rows that hold it, at most 100 ids. A `"` is doubled in the file, so the text is split at quotes and every piece must be in the row.
+- A hit in bytes can sit in a copy the game did not load, so each id is looked up again as the loaded row (`RuleFiles.find`, with staged edits and copies on top through `EditorPanel.pending`) and its cells are checked: text, options, script, conditions, trigger, id, the first that holds the text. Comment rows and rows without id are skipped.
+- The search runs 0.3 s after the last key, at once on Enter, and again when the step changes.
+- Open takes the row's own entry when the step shows its text, else adds one `RuleTextEntry` per text variant with the rule from `DialogueTracker.rule` when the tracker still holds it. `EditorPanel.open` gives the added entries the `Source` an existing entry of the row has, so edits to one row are staged against one copy of its cells.
 
 ### Tokens
 

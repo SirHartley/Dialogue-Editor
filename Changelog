@@ -19,6 +19,7 @@ Added - Unknown $names are marked in the text and named with the closest match
 Added - Ctrl+Enter applies, Ctrl+Space opens the token list
 Added - Trace tab under Tools: the rules a step fired, hover shows the rows that lost
 Added - Memory tab under Tools: the dialog's memory keys, set or unset them
+Added - Find tab under Tools: search all rules files, open a row that is not on screen
 Added - Overridden rows show the loaded copy and name the copies that did not load
 Added - Back: returns the dialog to the step before the last option click
 Added - Edit rule text, AddText lines, option labels and option colours, shown in the dialog at once

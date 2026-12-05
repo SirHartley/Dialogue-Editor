@@ -25,6 +25,10 @@ abstract class ToolTab {
     void stepChanged() {
     }
 
+    // a key was set or unset by hand
+    void memoryChanged() {
+    }
+
     void advance(float amount) {
     }
 
