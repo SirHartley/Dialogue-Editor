@@ -7,6 +7,7 @@ import com.fs.starfarer.api.input.InputEventAPI;
 import com.fs.starfarer.api.ui.Alignment;
 import com.fs.starfarer.api.ui.ButtonAPI;
 import com.fs.starfarer.api.ui.CustomPanelAPI;
+import com.fs.starfarer.api.ui.ScrollPanelAPI;
 import com.fs.starfarer.api.ui.TooltipMakerAPI;
 import com.fs.starfarer.api.ui.UIComponentAPI;
 import com.fs.starfarer.api.util.Misc;
@@ -94,6 +95,9 @@ final class AdvancedView {
     private Row picked;
     private TooltipMakerAPI list;
     private float offset;
+    private boolean reveal;
+    private List<Trace.Fired> fired = List.of();
+    private boolean unread;
 
     private List<MultilineTextField> focusGroup = new ArrayList<>();
     private final Map<String, MultilineTextField> fields = new LinkedHashMap<>();
@@ -112,9 +116,22 @@ final class AdvancedView {
         this.editor = editor;
     }
 
-    // the step was read again: its rows in firing order, each once, then the rows saved from here, new rows behind the row they go after
-    void read(List<Trace.Fired> fired, boolean stepChanged) {
+    // the step was read again. the lean views only note it: the read looks rows up in the files and scans them for the options rows answer
+    void read(List<Trace.Fired> fired, boolean stepChanged, boolean visible) {
         if (stepChanged) kept.clear();
+        this.fired = fired;
+        unread = !visible;
+        if (visible) read();
+    }
+
+    // the view is shown after a lean one
+    void shown() {
+        if (unread) read();
+    }
+
+    // the rows of the step in firing order, each once, then the rows saved from here, new rows behind the row they go after
+    private void read() {
+        unread = false;
         String keep = picked == null ? null : picked.key();
         String keepId = picked == null ? null : picked.cell("id").trim();
         List<Row> read = new ArrayList<>();
@@ -156,6 +173,7 @@ final class AdvancedView {
 
     // rows that Save gives another id, and new rows, are not rows the step fired; they stay listed until the next step
     void saving() {
+        if (unread) read();
         for (Row row : rows) {
             String id = row.cell("id").trim();
             boolean renamed = row.source != null && !id.equals(row.source.rowId());
@@ -165,6 +183,7 @@ final class AdvancedView {
 
     private void select(Row row) {
         picked = row;
+        reveal = true;
         focusGroup = new ArrayList<>();
         fields.clear();
         shown.clear();
@@ -433,7 +452,7 @@ final class AdvancedView {
         }
         PendingEdits.Added row = new PendingEdits.Added(file, behind, new ArrayList<>(header), cells);
         PendingEdits.add(row);
-        read(editor.fired(), false);
+        read(editor.fired(), false, true);
         for (Row listed : rows) {
             if (listed.added == row) select(listed);
         }
@@ -445,7 +464,7 @@ final class AdvancedView {
     private void remove() {
         PendingEdits.remove(picked.added);
         picked = null;
-        read(editor.fired(), false);
+        read(editor.fired(), false, true);
         editor.status("Removed the new row.", Ui.gray());
     }
 
@@ -454,7 +473,15 @@ final class AdvancedView {
         list = null;
     }
 
+    // a newly selected row is scrolled into sight: a step change keeps the place of the list before, and a new row can land below the last one shown
     void restoreScroll() {
+        ScrollPanelAPI scroller = list == null ? null : list.getExternalScroller();
+        int at = rows.indexOf(picked);
+        if (reveal && scroller != null && at >= 0) {
+            float top = at * (ROW_H + EditorPanel.ROW_GAP);
+            offset = Math.max(top + ROW_H + 2f - scroller.getPosition().getHeight(), Math.min(top, offset));
+        }
+        if (scroller != null) reveal = false;
         EditorPanel.restoreScroll(list, offset);
     }
 
@@ -527,14 +554,16 @@ final class AdvancedView {
     private void buildForm(CustomPanelAPI p, float x, float y, float w, float bottom, boolean wide) {
         float fx = x + LABEL_W;
         float fw = w - LABEL_W;
+        // the narrow trigger box holds DialogOptionSelected and OpenInteractionDialog whole
         float idW = wide ? 200f : 130f;
-        float triggerW = wide ? 200f : 150f;
+        float triggerW = wide ? 200f : 160f;
+        float triggerX = wide ? 54f : 46f;
         boolean copy = picked.source != null && ModLocks.locked(picked.source.file().modId());
         label(p, x, y, FIELD_H, "Id", null);
         float tx = fx + idW + 16f;
-        Ui.text(p, tx, y, 50f, FIELD_H, "Trigger", Ui.INS15, Ui.gray(), Alignment.LMID);
+        Ui.text(p, tx, y, triggerX - 4f, FIELD_H, "Trigger", Ui.INS15, Ui.gray(), Alignment.LMID);
         float bw = copy ? Ui.buttonWidth("Copy to my mod") : EditorPanel.SMALL_W;
-        float sx = tx + 54f + triggerW + 12f;
+        float sx = tx + triggerX + triggerW + 12f;
         float sw = x + w - bw - 12f - sx;
         if (sw >= 56f && picked.file() != null) {
             String line = picked.source != null && picked.source.line() > 0 ? "line " + picked.source.line() : "new row";
@@ -576,7 +605,7 @@ final class AdvancedView {
         // the field with the focus goes in last: its token list draws over the fields added before it and takes their clicks
         List<Runnable> last = new ArrayList<>();
         place(p, fields.get("id"), fx, y, idW, FIELD_H, last);
-        place(p, fields.get("trigger"), tx + 54f, y, triggerW, FIELD_H, last);
+        place(p, fields.get("trigger"), tx + triggerX, y, triggerW, FIELD_H, last);
         place(p, fields.get("conditions"), fx, conditionsY, fw, small, last);
         place(p, fields.get("script"), fx, scriptY, fw, scriptH, last);
         place(p, fields.get("text"), fx, textY, fw, small, last);

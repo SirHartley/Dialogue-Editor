@@ -88,6 +88,8 @@ public final class EditorPanel {
     private String tokenWarning;
     private boolean tools;
     private boolean advanced;
+    // the Advanced view covers the dialog's text, so the editor is closed to read it and comes back as it was
+    private static boolean reopenAdvanced;
     private final float leanW;
     private final AdvancedView advancedView = new AdvancedView(this);
     private String targetId;
@@ -134,8 +136,10 @@ public final class EditorPanel {
         float h = Math.round(text.getHeight());
         root = Global.getSettings().createCustom(leanW, h, new Root());
         ((UIPanelAPI) dialog).addComponent(root);
+        advanced = reopenAdvanced;
         place();
         load(true);
+        if (advanced && status.isEmpty()) advancedView.status();
         rebuild();
     }
 
@@ -223,7 +227,7 @@ public final class EditorPanel {
         for (String error : errors) log.warn(error);
         if (!errors.isEmpty()) setStatus(errors.get(0), Ui.neg());
         select(entries.isEmpty() ? -1 : 0);
-        advancedView.read(fired, stepChanged);
+        advancedView.read(fired, stepChanged, advanced);
         warnVanilla();
     }
 
@@ -883,23 +887,27 @@ public final class EditorPanel {
     private void buildButtons(CustomPanelAPI p, float x, float y, float w) {
         int pending = PendingEdits.size();
         float right = x + w;
-        Ui.button(p, right - SAVE_W, y, SAVE_W, pending == 0 ? "Save" : "Save (" + pending + ")", Ui.text(), Ui.fill(Ui.GREEN), CutStyle.TL_BR,
-                pending == 0 ? null : this::save);
-        Ui.button(p, right - SAVE_W - BUTTON_GAP - SMALL_W, y, SMALL_W, "Close", Ui.base(), Ui.dark(), CutStyle.TL_BR, this::close);
-        // three toggles of 80 px do not fit a 360 px panel beside Close and Save: there each takes its label's width and a share of what is left
+        String save = pending == 0 ? "Save" : "Save (" + pending + ")";
         String[] names = {"Edit", "Tools", "Advanced"};
         boolean[] on = {!tools && !advanced, tools, advanced};
-        float room = right - SAVE_W - BUTTON_GAP - SMALL_W - GAP - x - 5f * (names.length - 1);
+        // three toggles of 80 px do not fit a 360 px panel beside Close and Save: there Close and Save shrink to their labels,
+        // and each toggle takes its label's width and a share of what is left. the engine cuts a toggle's label with less than 18 px around it
+        boolean tight = names.length * TOGGLE_W > w - SAVE_W - BUTTON_GAP - SMALL_W - GAP - 5f * (names.length - 1);
+        float saveW = tight ? Math.max(Ui.buttonWidth("Save (99)"), Ui.buttonWidth(save)) : SAVE_W;
+        float closeW = tight ? Ui.buttonWidth("Close") : SMALL_W;
+        float between = tight ? 3f : 5f;
+        Ui.button(p, right - saveW, y, saveW, save, Ui.text(), Ui.fill(Ui.GREEN), CutStyle.TL_BR, pending == 0 ? null : this::save);
+        Ui.button(p, right - saveW - BUTTON_GAP - closeW, y, closeW, "Close", Ui.base(), Ui.dark(), CutStyle.TL_BR, this::close);
+        float room = w - saveW - BUTTON_GAP - closeW - GAP - between * (names.length - 1);
         float labels = 0f;
         for (String name : names) labels += (float) Math.ceil(Ui.width(name, Ui.ORB12));
-        boolean tight = names.length * TOGGLE_W > room;
         float pad = (float) Math.floor((room - labels) / names.length);
         float toggleX = x;
         for (int i = 0; i < names.length; i++) {
             int index = i;
             float toggleW = tight ? (float) Math.ceil(Ui.width(names[i], Ui.ORB12)) + pad : TOGGLE_W;
             Ui.toggle(p, toggleX, y + 1f, toggleW, Ui.BUTTON_H - 2f, names[i], on[i], () -> view(index == 1, index == 2));
-            toggleX += toggleW + 5f;
+            toggleX += toggleW + between;
         }
     }
 
@@ -907,7 +915,9 @@ public final class EditorPanel {
         tools = toolsView;
         if (advanced != advancedView) {
             advanced = advancedView;
+            reopenAdvanced = advanced;
             place();
+            if (advanced) this.advancedView.shown();
             if (advanced) this.advancedView.status();
             else setStatus("", Ui.gray());
             if (advanced) warnVanilla();
@@ -924,6 +934,12 @@ public final class EditorPanel {
 
     private void apply() {
         Entry entry = selectedEntry();
+        if (entry == null || field == null) return;
+        if (entry.readOnly() != null) {
+            setStatus(entry.readOnly(), Ui.neg());
+            rebuild();
+            return;
+        }
         try {
             String warning = entry.apply(field.getText(), dialog);
             if (!unfolded.isEmpty()) variants(entry);
@@ -945,6 +961,11 @@ public final class EditorPanel {
     }
 
     private void colour(OptionEntry option, String token) {
+        if (option.readOnly() != null) {
+            setStatus(option.readOnly(), Ui.neg());
+            rebuild();
+            return;
+        }
         try {
             String warning = option.applyColour(token, dialog);
             colourField = new MultilineTextField(token == null ? "" : token, focusGroup);
@@ -981,7 +1002,15 @@ public final class EditorPanel {
         report.addAll(loaded);
         boolean bad = failed;
         for (String line : loaded) bad |= !line.startsWith("Loaded");
-        String message = String.join(" | ", report);
+        // the status line is one line: what went wrong stands first, the rest is in its tooltip
+        List<String> lines = new ArrayList<>();
+        for (String line : report) {
+            if (!line.startsWith("Saved ") && !line.startsWith("Loaded ")) lines.add(line);
+        }
+        for (String line : report) {
+            if (!lines.contains(line)) lines.add(line);
+        }
+        String message = String.join(Entry.SEP, lines);
         if (!bad && !loaded.isEmpty()) {
             int rows = 0;
             for (String line : report) {
@@ -998,13 +1027,13 @@ public final class EditorPanel {
     private List<String> loadWritten() {
         Map<String, String> paths = new LinkedHashMap<>();
         for (PendingEdits.Written file : PendingEdits.written()) {
-            String problem = file.problem() == null ? null : file.file().label() + ", " + file.problem();
+            String problem = file.problem() == null ? null : file.file().shortName() + ", " + file.problem();
             paths.merge(file.file().relative(), problem == null ? "" : problem, (old, next) -> old.isEmpty() ? next : old);
         }
         List<String> report = new ArrayList<>();
         for (var path : paths.entrySet()) {
             if (!path.getValue().isEmpty()) {
-                report.add("Not loaded, " + path.getValue() + " The game keeps the rules it has. Fix the row and save again.");
+                report.add("Saved but not loaded: " + path.getValue() + " Fix the row and save again, the game keeps the rules it has.");
                 continue;
             }
             try {
