@@ -897,7 +897,8 @@ public final class EditorPanel {
         float saveW = tight ? Math.max(Ui.buttonWidth("Save (99)"), Ui.buttonWidth(save)) : SAVE_W;
         float closeW = tight ? Ui.buttonWidth("Close") : SMALL_W;
         float between = tight ? 3f : 5f;
-        Ui.button(p, right - saveW, y, saveW, save, Ui.text(), Ui.fill(Ui.GREEN), CutStyle.TL_BR, pending == 0 ? null : this::save);
+        ButtonAPI saveButton = Ui.button(p, right - saveW, y, saveW, save, Ui.text(), Ui.fill(Ui.GREEN), CutStyle.TL_BR, pending == 0 ? null : this::save);
+        if (pending > 0) Ui.tooltip(p, saveButton, 360f, TooltipMakerAPI.TooltipLocation.ABOVE, "Save writes", PendingEdits.summary().toArray(new String[0]));
         Ui.button(p, right - saveW - BUTTON_GAP - closeW, y, closeW, "Close", Ui.base(), Ui.dark(), CutStyle.TL_BR, this::close);
         float room = w - saveW - BUTTON_GAP - closeW - GAP - between * (names.length - 1);
         float labels = 0f;

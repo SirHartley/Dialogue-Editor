@@ -2,7 +2,7 @@
 
 A tool for mod authors. Edit dialogue text and options in game, see the change at once, and write it back into your mod's `rules.csv`. The Advanced view edits whole rules rows, adds new ones and loads them into the running game.
 
-Press **Ctrl+E** in any interaction dialog. An editor opens over the side panel with the paragraphs and options of the current step, the text since the last option click. Pick one, change the text, press **Apply**. **Save** writes all applied edits into the rules files.
+Press **Ctrl+E** in any interaction dialog. An editor opens over the side panel with the paragraphs and options of the current step, the text since the last option click. Pick one, change the text, press **Apply**. **Save** writes all applied edits into the rules files; its tooltip lists each file with the rows it will change.
 
 Each entry names the mod it comes from, and the strip under the text field shows its row id, rules file and line. Mods can ship several rules files and override each other's rows: the editor follows the game's load order, so it shows the copy the game loaded and says when another mod or the game holds a copy that did not load. Vanilla rows are listed with file and line.
 
