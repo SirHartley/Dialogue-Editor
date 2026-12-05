@@ -68,10 +68,12 @@ abstract class Entry {
         return state.toString();
     }
 
-    // the file's row is not the rule the game runs, and no staged edit explains it
+    // the file's row is not the rule the game runs, and no staged edit explains it; for a rule from before a load, the file changed since that load
     boolean changedOnDisk() {
         RuleAPI rule = rule();
-        return source != null && rule != null && !DialogueTracker.stale(rule) && !PendingEdits.restored(source) && !source.matches(rule.getTrigger(), rule.getText());
+        if (source == null || rule == null || PendingEdits.restored(source)) return false;
+        if (DialogueTracker.stale(rule)) return RuleFiles.changedSinceLoad(source.file());
+        return !source.matches(rule.getTrigger(), rule.getText());
     }
 
     boolean blocked() {

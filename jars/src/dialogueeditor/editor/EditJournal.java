@@ -130,8 +130,8 @@ final class EditJournal {
         }
         resolved = true;
         store();
-        String message = "Restored " + restored + (restored == 1 ? " change" : " changes") + ". Save writes them and loads their files.";
-        if (lost > 0) message += " " + lost + " could not be restored: the mod is not enabled or the row is gone.";
+        String message = "Restored " + restored + (restored == 1 ? " change, Save writes it." : " changes, Save writes them.");
+        if (lost > 0) message += " " + lost + " not restored: mod not enabled or row gone.";
         return message;
     }
 
