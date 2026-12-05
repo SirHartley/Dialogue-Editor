@@ -1,6 +1,7 @@
 package dialogueeditor.editor;
 
 import com.fs.starfarer.api.campaign.BaseCustomDialogDelegate;
+import com.fs.starfarer.api.campaign.InteractionDialogAPI;
 import com.fs.starfarer.api.ui.CustomPanelAPI;
 import com.fs.starfarer.api.ui.TooltipMakerAPI;
 
@@ -9,6 +10,34 @@ final class VanillaWarning extends BaseCustomDialogDelegate {
 
     static final float W = 500f;
     static final float H = 180f;
+
+    private static boolean showing;
+
+    // the popup is a child of the dialog like the editor, which must not move over it
+    static boolean showing() {
+        return showing;
+    }
+
+    static void show(InteractionDialogAPI dialog) {
+        showing = true;
+        try {
+            dialog.showCustomDialog(W, H, new VanillaWarning());
+        } catch (RuntimeException ex) {
+            showing = false;
+            throw ex;
+        }
+    }
+
+    @Override
+    public void customDialogConfirm() {
+        showing = false;
+    }
+
+    // also called for escape
+    @Override
+    public void customDialogCancel() {
+        showing = false;
+    }
 
     @Override
     public void createCustomDialog(CustomPanelAPI panel, CustomDialogCallback callback) {

@@ -45,14 +45,13 @@ public final class EditorPanel {
     private static final float ROW_H = 22f;
     private static final float ROW_GAP = 4f;
     private static final float STEP_H = 32f;
-    private static final float ENTRY_H = 50f;
+    private static final float ENTRY_H = 54f;
     private static final float PAD = 8f;
     private static final float BUTTON_GAP = 6f;
     private static final float SMALL_W = 68f;
     private static final float SAVE_W = 96f;
     private static final float SOURCE_W = 110f;
     private static final float MIN_FIELD_H = 40f;
-    private static final float COPY_W = 120f;
     private static final float SET_W = 56f;
     private static final float MIN_COLOUR_W = 90f;
     private static final float TOGGLE_W = 80f;
@@ -123,7 +122,7 @@ public final class EditorPanel {
     private void keepOnTop() {
         UIPanelAPI host = (UIPanelAPI) dialog;
         List<UIComponentAPI> children = host.getChildrenCopy2();
-        if (children.isEmpty() || children.get(children.size() - 1) == root) return;
+        if (VanillaWarning.showing() || children.isEmpty() || children.get(children.size() - 1) == root) return;
         host.removeComponent(root);
         host.addComponent(root).rightOfTop((UIComponentAPI) dialog.getTextPanel(), 10f);
     }
@@ -204,7 +203,7 @@ public final class EditorPanel {
         if (!vanilla) return;
         ModLocks.setWarned();
         try {
-            dialog.showCustomDialog(VanillaWarning.W, VanillaWarning.H, new VanillaWarning());
+            VanillaWarning.show(dialog);
         } catch (RuntimeException ex) {
             log.warn("Dialogue editor could not show the vanilla warning", ex);
         }
@@ -274,9 +273,9 @@ public final class EditorPanel {
         statusColor = color;
     }
 
-    // a name nothing knows is named in the status line and blocks nothing; runs per edit, so the panel is only built again when the line changes
+    // a name nothing knows is named in the status line and blocks nothing; runs per edit and when the caret leaves a name, so the panel is only built again when the line changes
     private void warnTokens() {
-        String warning = field == null ? null : tokens.unknown(field.getText());
+        String warning = field == null ? null : tokens.unknown(field.getText(), field.typing());
         if (Objects.equals(warning, tokenWarning)) return;
         if (warning != null && (status.isEmpty() || status.equals(tokenWarning))) setStatus(warning, Misc.getHighlightColor());
         else if (warning == null && status.equals(tokenWarning)) setStatus("", Ui.gray());
@@ -374,18 +373,18 @@ public final class EditorPanel {
                 ConversationHistory.previous(dialog) == null ? null : this::back);
     }
 
-    // the row id over where the row sits; a reason in red replaces the second line when the entry can't be edited or copied
+    // the row id beside its button, over where the row sits; a reason in red replaces the second line when the entry can't be edited or copied
     private void buildEntry(CustomPanelAPI p, Entry entry, float x, float y, float w) {
         CustomPanelAPI strip = Ui.strip(p, x, y, w, ENTRY_H);
         boolean copyable = entry.copyable();
-        float buttonW = copyable ? COPY_W : SMALL_W;
+        float buttonW = copyable ? Ui.buttonWidth("Copy to my mod") : SMALL_W;
         float buttonX = w - PAD - buttonW;
-        float buttonY = (float) Math.floor((ENTRY_H - Ui.BUTTON_H) / 2f);
+        float buttonY = 4f;
         float textW = w - 3f * PAD - buttonW;
         RuleFiles.RuleFile target = copyable && targetId != null ? RuleFiles.fileOf(targetId, entry.source.file().relative()) : null;
         String reason = target == null ? null : RuleFiles.copyBlock(entry.source.file(), target);
         Ui.line(strip, PAD, 6f, textW, LINE_H, entry.ruleId, Ui.text());
-        Ui.line(strip, PAD, 25f, textW, LINE_H, reason != null ? reason : entry.state(), reason != null || entry.blocked() ? Ui.neg() : Ui.gray());
+        Ui.line(strip, PAD, 30f, w - 2f * PAD, LINE_H, reason != null ? reason : entry.state(), reason != null || entry.blocked() ? Ui.neg() : Ui.gray());
         if (!copyable) {
             Ui.button(strip, buttonX, buttonY, buttonW, "Apply", Ui.base(), Ui.dark(), entry.readOnly() != null ? null : this::apply);
             return;

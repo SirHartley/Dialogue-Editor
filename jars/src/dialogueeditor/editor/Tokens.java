@@ -184,10 +184,10 @@ final class Tokens {
         return -1;
     }
 
-    // status line for the first name nothing knows, null when all are known
-    String unknown(CharSequence text) {
+    // status line for the first name nothing knows, null when all are known; the name at typing is still being written
+    String unknown(CharSequence text, int typing) {
         for (Span span : spans(text)) {
-            if (span.known()) continue;
+            if (span.known() || span.start() == typing) continue;
             String name = text.subSequence(span.start(), span.end()).toString();
             String closest = closest(name);
             return name + " is not a known token." + (closest == null ? "" : " Closest: " + closest);

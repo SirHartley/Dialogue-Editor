@@ -87,6 +87,7 @@ public class MultilineTextField implements CustomUIPanelPlugin {
     private Runnable onEdit;
     private Runnable onApply;
     private List<Tokens.Span> spans = List.of();
+    private int typingShown = -1;
 
     private boolean listOpen;
     private int listFrom;
@@ -133,8 +134,18 @@ public class MultilineTextField implements CustomUIPanelPlugin {
         layoutWidth = -1f;
     }
 
+    // runs after an edit, and when the caret enters or leaves an unknown name
     void onEdit(Runnable onEdit) {
         this.onEdit = onEdit;
+    }
+
+    // start of the unknown name the caret is writing, -1 when there is none; it is not marked until the caret leaves
+    int typing() {
+        if (!focused) return -1;
+        for (Tokens.Span span : spans) {
+            if (!span.known() && span.start() < cursor && cursor <= span.end()) return span.start();
+        }
+        return -1;
     }
 
     // ctrl+enter; runs inside processInput
@@ -154,6 +165,12 @@ public class MultilineTextField implements CustomUIPanelPlugin {
     @Override
     public void advance(float amount) {
         blink = (blink + amount) % (2f * BLINK_TIME);
+        int typing = typing();
+        if (typing != typingShown) {
+            typingShown = typing;
+            disposeDrawn();
+            if (onEdit != null) onEdit.run();
+        }
         if (draggingText && position != null) dragScroll(amount);
     }
 
@@ -924,7 +941,8 @@ public class MultilineTextField implements CustomUIPanelPlugin {
             int spanStart = Math.max(from, span.start());
             int spanEnd = Math.min(end, span.end());
             if (spanStart > from) runs.add(run(width(start, from), 0, text.substring(from, spanStart), TEXT));
-            runs.add(run(width(start, spanStart), 0, text.substring(spanStart, spanEnd), span.known() ? KNOWN : UNKNOWN));
+            int tone = span.known() ? KNOWN : span.start() == typing() ? TEXT : UNKNOWN;
+            runs.add(run(width(start, spanStart), 0, text.substring(spanStart, spanEnd), tone));
             from = spanEnd;
         }
         if (from < end) runs.add(run(width(start, from), 0, text.substring(from, end), TEXT));
