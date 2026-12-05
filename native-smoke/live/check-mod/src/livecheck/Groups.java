@@ -55,6 +55,9 @@ public final class Groups {
                 case "reload":
                     all.addAll(ReloadChecks.steps());
                     break;
+                case "variants":
+                    all.addAll(VariantChecks.steps());
+                    break;
                 case "vanillasave":
                     all.addAll(VanillaSaveChecks.steps());
                     break;

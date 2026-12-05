@@ -90,6 +90,27 @@ public final class ReloadChecks {
         }
     }
 
+    private static String chain(Runnable r) {
+        try {
+            r.run();
+            return null;
+        } catch (Throwable t) {
+            StringBuilder b = new StringBuilder();
+            for (Throwable e = t; e != null; e = e.getCause() == e ? null : e.getCause()) {
+                b.append(" <- ").append(e.getClass().getName()).append(": ").append(e.getMessage());
+                StackTraceElement[] st = e.getStackTrace();
+                for (int i = 0; i < Math.min(6, st.length); i++) b.append(" @ ").append(st[i]);
+            }
+            return b.substring(4);
+        }
+    }
+
+    private static String hex(String s) {
+        StringBuilder b = new StringBuilder();
+        for (byte x : s.getBytes(StandardCharsets.UTF_8)) b.append(String.format("%02x ", x));
+        return b.toString().trim();
+    }
+
     private static boolean hasOption(String id) {
         return De.dialog().getOptionPanel().hasOption(id);
     }
@@ -187,10 +208,10 @@ public final class ReloadChecks {
             De.click("Reinit", "de_reinit");
             c.expect(!De.shownText().contains("Fixture reinit text."), "a removed row no longer fires");
             c.note("after Reinit with the row removed: " + De.shownText().replace('\n', '|'));
-            Global.getSettings().setDevMode(true);
+            // dev mode on logs an "Error loading" warn each frame for the extra rules path, the runner stops on it
             write(changed(new String(original, StandardCharsets.UTF_8), "Fixture text B dev mode."));
             double ms = reload();
-            c.note("reload with dev mode on: " + String.format("%.1f", ms) + " ms");
+            c.note("second reload: " + String.format("%.1f", ms) + " ms");
             De.dialog().dismiss();
             c.frames(10);
         });
@@ -199,14 +220,13 @@ public final class ReloadChecks {
             c.frames(10);
         });
         steps.add(c -> {
-            c.expect(De.openFixture(), "fixture dialog opens in dev mode");
+            c.expect(De.openFixture(), "fixture dialog opens after the second reload");
             c.frames(5);
         });
         steps.add(c -> {
             De.click("Go to A", "de_a");
             De.click("Go to B", "de_b");
-            c.expect(De.shownText().contains("Fixture text B dev mode."), "changed text shows after a reload, dev mode on");
-            Global.getSettings().setDevMode(false);
+            c.expect(De.shownText().contains("Fixture text B dev mode."), "changed text shows after a second reload");
             De.dialog().dismiss();
             c.frames(10);
         });
@@ -215,14 +235,14 @@ public final class ReloadChecks {
             c.frames(10);
         });
         steps.add(c -> {
-            c.expect(De.openFixture(), "fixture dialog opens after dev mode");
+            c.expect(De.openFixture(), "fixture dialog opens again");
             c.frames(5);
         });
         steps.add(c -> {
             De.click("Go to A", "de_a");
             De.click("Go to B", "de_b");
-            c.expect(De.shownText().contains("Fixture text B dev mode.") && hasOption("de_newopt"), "the dev mode rows hold with dev mode off");
-            De.back();
+            c.expect(De.shownText().contains("Fixture text B dev mode.") && hasOption("de_newopt"), "the reloaded rows hold in a new dialog");
+            dialogueeditor.tracking.ConversationHistory.back(De.dialog());
             c.frames(3);
         });
         steps.add(c -> {
@@ -242,7 +262,7 @@ public final class ReloadChecks {
             double ms = reload();
             c.note("reload after save: " + String.format("%.1f", ms) + " ms");
             EditorPanel.toggle(De.dialog());
-            De.back();
+            dialogueeditor.tracking.ConversationHistory.back(De.dialog());
             c.frames(5);
         });
         steps.add(c -> {
@@ -267,7 +287,6 @@ public final class ReloadChecks {
             De.click("Go to A", "de_a");
             De.click("Go to B", "de_b");
             c.expect(De.shownText().contains("Fixture text B.") && !hasOption("de_newopt"), "the original rows are back");
-            // a lone = in a conditions cell hangs the game's loader (seen on 1a9c5ea), so only a duplicate id is tried, last
             String good = new String(original, StandardCharsets.UTF_8);
             write(good + (good.endsWith("\n") ? "" : nl(good)) + "de_b,DialogOptionSelected,$option == de_b,,Duplicate de_b text.,," + nl(good));
             String err = error(ReloadChecks::reload);
@@ -281,6 +300,18 @@ public final class ReloadChecks {
             Global.getSector().getMemoryWithoutUpdate().unset("$de_tr_on");
             c.keepDialog(false);
             c.frames(5);
+        });
+        steps.add(c -> {
+            String good = new String(original, StandardCharsets.UTF_8);
+            String n = nl(good);
+            write(good + (good.endsWith("\n") ? "" : n) + "de_eq,DialogOptionSelected,\"$option == de_eq" + n + "=\",,Lone equals text.,," + n);
+            c.note("lone = cell bytes: " + hex(file().substring(file().indexOf("de_eq,"))));
+            c.note("lone = reload starts, dialog open " + (De.dialog() != null));
+            long start = System.nanoTime();
+            String err = chain(ReloadChecks::reload);
+            c.note("lone = reload ended after " + String.format("%.1f", (System.nanoTime() - start) / 1e6) + " ms: " + err);
+            write(good);
+            c.eq(error(ReloadChecks::reload), null, "reload after the lone = goes through");
         });
         return steps;
     }

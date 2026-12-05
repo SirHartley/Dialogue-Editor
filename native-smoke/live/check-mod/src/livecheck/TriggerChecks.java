@@ -139,6 +139,9 @@ public final class TriggerChecks {
             De.set(De.panel(), "tab", int.class, Tools.TRIGGER);
             double ms = firstBuild();
             c.note("first build at the market opening: " + String.format("%.1f", ms) + " ms; related " + related());
+            typed("PopulateOptions");
+            c.note("600 px PopulateOptions strip: " + Tools.text().replace('\n', '|'));
+            typed("");
             c.expect(ms < 500.0, "first build of the Trigger tab stays under 500 ms (" + String.format("%.1f", ms) + " ms)");
             c.frames(2);
         });
@@ -151,6 +154,9 @@ public final class TriggerChecks {
         });
         steps.add(c -> {
             c.note("360 px trigger: " + Tools.text().replace('\n', '|'));
+            boolean cut = false;
+            for (String part : Tools.text().split("\n")) cut |= part.startsWith("Fire") && part.endsWith("...");
+            c.expect(!cut, "360 px: the outcome line reads whole");
             c.shot("trigger-360");
         });
         steps.add(c -> {
