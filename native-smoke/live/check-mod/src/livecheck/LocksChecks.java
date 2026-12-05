@@ -4,6 +4,7 @@ import com.fs.starfarer.api.Global;
 import com.fs.starfarer.api.ui.ButtonAPI;
 import dialogueeditor.editor.EditorPanel;
 import dialogueeditor.editor.PendingEdits;
+import dialogueeditor.rules.RuleFiles;
 import dialogueeditor.rules.RulesCsv;
 
 import java.util.ArrayList;
@@ -32,6 +33,14 @@ public final class LocksChecks {
         List<String> rows = De.rows();
         for (int i = 0; i < rows.size(); i++) {
             if (rows.get(i).startsWith("Text") && De.state(i).startsWith("Vanilla")) return i;
+        }
+        return -1;
+    }
+
+    // the copied row's state no longer starts with Vanilla, so find it by id
+    private static int copiedRow() {
+        for (int i = 0; i < De.rows().size(); i++) {
+            if (De.rows().get(i).startsWith("Text") && copiedId != null && copiedId.equals(De.ruleId(i))) return i;
         }
         return -1;
     }
@@ -190,14 +199,24 @@ public final class LocksChecks {
             c.frames(3);
         });
         steps.add(c -> {
-            int row = vanillaText();
+            int row = copiedRow();
             String state = row >= 0 ? De.state(row) : "no row";
-            c.note("after the copy: " + state);
+            c.note("after the copy: " + (row >= 0 ? De.ruleId(row) + ": " : "") + state);
             c.expect(state.contains("loads after a restart"), "entry says the copy loads after a restart");
             if (row >= 0) De.select(row);
             c.eq(De.press("Copy"), null, "a second copy of the same row can be staged");
             De.save();
             c.note("second copy: " + De.status());
+            try {
+                int count = 0;
+                for (String line : new String(RuleFiles.read(De.fixtureFile().path()), java.nio.charset.StandardCharsets.UTF_8).split("\n")) {
+                    if (line.startsWith(copiedId + ",")) count++;
+                }
+                c.note("lines starting with " + copiedId + " in the check mod's rules file: " + count);
+                c.eq(count, 1, "the check mod's rules file holds the copied id once");
+            } catch (Exception e) {
+                c.expect(false, "check mod rules file reads back: " + e);
+            }
             c.expect(De.status().contains("already in the file"), "save refuses a row id the target already has");
             PendingEdits.clear();
             c.frames(3);
