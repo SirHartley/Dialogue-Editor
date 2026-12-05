@@ -18,6 +18,11 @@ public final class RowEdits {
 
     }
 
+    // raw holds a line the loader skips, kept as it is
+    public record OptionRow(String order, String id, String text, String raw) {
+
+    }
+
     public record ScriptLine(int lineStart, int lineEnd, int start, int end, String text, List<ScriptTokens.Token> tokens) {
 
         public String command() {
@@ -95,6 +100,40 @@ public final class RowEdits {
             lineStart += line.length() + 1;
         }
         return result;
+    }
+
+    // every line of an options cell: order (may be empty), id and label, split as the loader splits them
+    public static List<OptionRow> optionRows(String cell) {
+        List<OptionRow> rows = new ArrayList<>();
+        if (cell == null || cell.trim().isEmpty()) return rows;
+        for (String line : cell.replace("\r", "").trim().split("\n", -1)) {
+            if (line.isEmpty()) continue;
+            String[] parts = line.split(":", -1);
+            if (line.trim().startsWith("#")) rows.add(new OptionRow("", "", "", line));
+            else if (parts.length == 1) rows.add(new OptionRow("", parts[0], "", null));
+            else if (parts.length == 2) rows.add(new OptionRow("", parts[0], parts[1], null));
+            else rows.add(new OptionRow(parts[0], parts[1], line.substring(parts[0].length() + parts[1].length() + 2), null));
+        }
+        return rows;
+    }
+
+    // rows without id and label are left out; kept lines go last
+    public static String optionsCell(List<OptionRow> rows) {
+        List<String> lines = new ArrayList<>();
+        for (OptionRow row : rows) {
+            if (row.raw() != null || row.id().isEmpty() && row.text().isEmpty()) continue;
+            lines.add((row.order().isEmpty() ? "" : row.order() + ":") + row.id() + ":" + row.text());
+        }
+        for (OptionRow row : rows) {
+            if (row.raw() != null) lines.add(row.raw());
+        }
+        return String.join("\n", lines);
+    }
+
+    // a whole cell swapped for a new value; expected is the cell as it was shown
+    public static String replaceCell(String cell, String expected, String value, String name) {
+        if (!same(cell == null ? "" : cell, expected)) throw new EditException(name + " no longer matches the file");
+        return value;
     }
 
     public static String replaceOptionText(String cell, String id, String expected, String replacement) {

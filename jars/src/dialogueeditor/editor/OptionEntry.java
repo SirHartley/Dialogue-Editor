@@ -86,12 +86,13 @@ final class OptionEntry extends Entry {
         }
         if (value.isEmpty()) throw error("An option label can't be empty");
         if (value.contains("\n")) throw error("An option label is one line");
-        stage(source, "script", cell -> RowEdits.replaceArg(cell, "SetOptionText", id, 1, old, ScriptTokens.quote(value)), "option " + id + " label", false);
         Misc.Token token = LiveRules.token(rule, "SetOptionText", id, 1);
+        stage(source, "script", cell -> RowEdits.replaceArg(cell, "SetOptionText", id, 1, old, ScriptTokens.quote(value)), "option " + id + " label", false,
+                token != null && live());
         if (token != null) token.string = value;
         dialog.getOptionPanel().setOptionText(value, id);
         label = value;
-        return token == null ? "Saved on Save, but the running rule still has the old line" : null;
+        return token == null ? "The running rule gets the line with Save" : null;
     }
 
     String colour() {
@@ -118,14 +119,15 @@ final class OptionEntry extends Entry {
         if (target == null || ModLocks.locked(target.file().modId())) throw error("No row that can be edited sets this option");
         Color color = token == null ? Misc.getButtonTextColor() : parse(token, LiveRules.memory(dialog));
         boolean existed = colourSource != null;
+        Misc.Token live = existed && token != null ? LiveRules.token(colourRule, "SetOptionColor", id, 1) : null;
         if (existed || token != null) {
-            stage(target, "script", cell -> RowEdits.setOptionColor(cell, id, token), "option " + id + " colour " + (token == null ? "default" : token), false);
+            stage(target, "script", cell -> RowEdits.setOptionColor(cell, id, token), "option " + id + " colour " + (token == null ? "default" : token), false,
+                    live != null && live());
         }
         dialog.setOptionColor(id, color);
 
-        Misc.Token live = existed && token != null ? LiveRules.token(colourRule, "SetOptionColor", id, 1) : null;
         if (live != null) live.string = token;
-        String warning = live == null && (existed || token != null) ? "Saved on Save, the running rule keeps its old colour line until a restart" : null;
+        String warning = live == null && (existed || token != null) ? "The running rule gets the colour line with Save" : null;
         if (!existed) colourRule = target.rowId().equals(ruleId) ? rule : null;
         colourSource = token == null ? null : target;
         colour = token;

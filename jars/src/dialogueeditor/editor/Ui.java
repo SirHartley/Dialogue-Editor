@@ -327,10 +327,11 @@ final class Ui {
     }
 
     // centred vanilla heading; it draws 10 px wider than the width passed
-    static void heading(CustomPanelAPI p, float x, float y, float w, String title) {
+    static LabelAPI heading(CustomPanelAPI p, float x, float y, float w, String title) {
         TooltipMakerAPI element = p.createUIElement(w, HEADING_H, false);
-        element.addSectionHeading(fit(title, ORB12, w - 16f), base(), dark(), Alignment.MID, w - 10f, 0f);
+        LabelAPI label = element.addSectionHeading(fit(title, ORB12, w - 16f), base(), dark(), Alignment.MID, w - 10f, 0f);
         p.addUIElement(element).inTL(x, y);
+        return label;
     }
 
     // tooltip elements place their first item 5 px in, so the element is 5 px wider and 5 px further left

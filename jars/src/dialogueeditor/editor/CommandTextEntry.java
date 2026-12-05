@@ -52,13 +52,13 @@ final class CommandTextEntry extends Entry {
         if (value.isEmpty()) throw error("The text can't be empty, remove the line in the file instead");
         String command = shown.command();
         String old = shown.raw();
-        stage(source, "script", cell -> RowEdits.replaceArg(cell, command, old, 0, old, ScriptTokens.quote(value)), command, true);
+        Misc.Token token = LiveRules.token(shown.rule(), command, old, 0);
+        stage(source, "script", cell -> RowEdits.replaceArg(cell, command, old, 0, old, ScriptTokens.quote(value)), command, true, token != null && live());
 
         shown.raw(value);
-        Misc.Token token = LiveRules.token(shown.rule(), command, old, 0);
         if (token != null) token.string = value;
         String first = value.split("\n" + "OR" + "\n", -1)[0].trim();
         LiveRules.relabel(shown.label(), shown.panel(), LiveRules.replaceTokens(ruleId, first, dialog));
-        return token == null ? "Saved on Save, but the running rule still has the old line" : null;
+        return token == null ? "The running rule gets the line with Save" : null;
     }
 }

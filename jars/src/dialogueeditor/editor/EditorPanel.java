@@ -21,6 +21,7 @@ import dialogueeditor.rules.RowEdits;
 import dialogueeditor.rules.RuleFiles;
 import dialogueeditor.tracking.ConversationHistory;
 import dialogueeditor.tracking.DialogueTracker;
+import dialogueeditor.tracking.RulesReloadPatch;
 import org.apache.log4j.Logger;
 
 import java.awt.Color;
@@ -46,7 +47,7 @@ public final class EditorPanel {
     static final float LINE_H = 20f;
     private static final float ROW_H = 22f;
     static final float ROW_GAP = 4f;
-    private static final float STEP_H = 32f;
+    static final float STEP_H = 32f;
     static final float ENTRY_H = 54f;
     static final float PAD = 8f;
     private static final float BUTTON_GAP = 6f;
@@ -86,6 +87,9 @@ public final class EditorPanel {
     private Tokens tokens;
     private String tokenWarning;
     private boolean tools;
+    private boolean advanced;
+    private final float leanW;
+    private final AdvancedView advancedView = new AdvancedView(this);
     private String targetId;
     private TooltipMakerAPI modsElement;
     private float modsOffset;
@@ -126,12 +130,21 @@ public final class EditorPanel {
         PositionAPI host = ((UIComponentAPI) dialog).getPosition();
         PositionAPI text = textPanel.getPosition();
         float room = host.getX() + host.getWidth() - text.getX() - text.getWidth() - 20f;
-        float w = Math.round(Math.max(360f, Math.min(WIDTH, room)));
+        leanW = Math.round(Math.max(360f, Math.min(WIDTH, room)));
         float h = Math.round(text.getHeight());
-        root = Global.getSettings().createCustom(w, h, new Root());
-        ((UIPanelAPI) dialog).addComponent(root).rightOfTop(textPanel, 10f);
-        load();
+        root = Global.getSettings().createCustom(leanW, h, new Root());
+        ((UIPanelAPI) dialog).addComponent(root);
+        place();
+        load(true);
         rebuild();
+    }
+
+    // right of the dialog's text panel, 10 px apart; the Advanced view starts at the text panel's left edge and covers it
+    private void place() {
+        UIComponentAPI textPanel = (UIComponentAPI) dialog.getTextPanel();
+        float textW = Math.round(textPanel.getPosition().getWidth());
+        root.getPosition().setSize(advanced ? textW + 10f + leanW : leanW, root.getPosition().getHeight());
+        root.getPosition().rightOfTop(textPanel, advanced ? -textW : 10f);
     }
 
     // the dialog adds fleet info and pictures as its own children, after the editor, and tells no one; the panels iterate a copy of their children
@@ -140,7 +153,8 @@ public final class EditorPanel {
         List<UIComponentAPI> children = host.getChildrenCopy2();
         if (VanillaWarning.showing() || children.isEmpty() || children.get(children.size() - 1) == root) return;
         host.removeComponent(root);
-        host.addComponent(root).rightOfTop((UIComponentAPI) dialog.getTextPanel(), 10f);
+        host.addComponent(root);
+        place();
     }
 
     private void close() {
@@ -171,14 +185,17 @@ public final class EditorPanel {
             if (applyAsked) {
                 applyAsked = false;
                 Entry entry = selectedEntry();
-                if (entry != null && !tools && entry.readOnly() == null) apply();
+                if (advanced) {
+                    advancedView.apply();
+                    dirty = true;
+                } else if (entry != null && !tools && entry.readOnly() == null) apply();
             }
             if (tools && toolTabs[tab] != null) toolTabs[tab].advance(amount);
             if (dirty) rebuild();
         }
     }
 
-    private void load() {
+    private void load(boolean stepChanged) {
         List<DialogueTracker.Shown> shown = DialogueTracker.shown(dialog.getTextPanel());
         List<RuleAPI> rules = DialogueTracker.rules();
         List<RuleFiles.Wanted> wanted = new ArrayList<>();
@@ -206,6 +223,7 @@ public final class EditorPanel {
         for (String error : errors) log.warn(error);
         if (!errors.isEmpty()) setStatus(errors.get(0), Ui.neg());
         select(entries.isEmpty() ? -1 : 0);
+        advancedView.read(fired, stepChanged);
         warnVanilla();
     }
 
@@ -228,6 +246,8 @@ public final class EditorPanel {
         if (ModLocks.warned() || ModLocks.locked(null)) return;
         boolean vanilla = false;
         for (Entry entry : entries) vanilla |= entry.source != null && entry.source.file().vanilla();
+        // the Advanced view also lists the step's rows that show no text
+        for (Trace.Fired entry : advanced ? fired : List.<Trace.Fired>of()) vanilla |= entry.source() != null && entry.source().file().vanilla();
         if (!vanilla) return;
         ModLocks.setWarned();
         try {
@@ -239,7 +259,7 @@ public final class EditorPanel {
 
     private void reload() {
         stale = false;
-        load();
+        load(true);
         for (ToolTab toolTab : toolTabs) {
             if (toolTab != null) toolTab.stepChanged();
         }
@@ -251,7 +271,7 @@ public final class EditorPanel {
     // reads the files again and keeps the selected entry
     private void refresh() {
         int keep = selected;
-        load();
+        load(false);
         select(Math.min(keep, entries.size() - 1));
     }
 
@@ -340,6 +360,20 @@ public final class EditorPanel {
         return dialog;
     }
 
+    // the token list of a field stays inside the editor
+    PositionAPI bounds() {
+        return root.getPosition();
+    }
+
+    List<Trace.Fired> fired() {
+        return fired;
+    }
+
+    // ctrl+enter in a field; applied after this frame's input
+    void askApply() {
+        applyAsked = true;
+    }
+
     // the panel is built again after this frame's input
     void redraw() {
         dirty = true;
@@ -393,6 +427,7 @@ public final class EditorPanel {
         for (ToolTab toolTab : toolTabs) {
             if (toolTab != null) toolTab.keepScroll();
         }
+        advancedView.keepScroll();
         listElement = null;
         modsElement = null;
         traceElement = null;
@@ -411,6 +446,7 @@ public final class EditorPanel {
         for (ToolTab toolTab : toolTabs) {
             if (toolTab != null) toolTab.restoreScroll();
         }
+        advancedView.restoreScroll();
     }
 
     // once added, the element is as high as its content; the window's height is the scroller's
@@ -426,14 +462,21 @@ public final class EditorPanel {
         float x = MARGIN;
         float iw = w - 2f * MARGIN;
         float bottom = h - MARGIN;
-        Ui.heading(p, x, MARGIN, iw - Ui.HELP - 6f, "Dialogue editor");
-        Ui.tooltip(p, Ui.helpIcon(p, x + iw - Ui.HELP, MARGIN - 1f), 360f, TooltipMakerAPI.TooltipLocation.BELOW, "Dialogue editor", new String[]{
+        LabelAPI title = Ui.heading(p, x, MARGIN, iw - Ui.HELP - 6f, advanced ? "Dialogue editor  Advanced" : "Dialogue editor");
+        if (advanced) {
+            title.setHighlightColor(Ui.gray());
+            title.setHighlight("Advanced");
+        }
+        Ui.tooltip(p, Ui.helpIcon(p, x + iw - Ui.HELP, MARGIN - 1f), 360f, TooltipMakerAPI.TooltipLocation.BELOW, "Dialogue editor", advanced ? new String[]{
+                "The rows this step fired, each as a form. Apply checks the row and keeps the change for Save.",
+                "Save writes the rules files and the game reads them again. The game's own rules.csv takes about 2 seconds.",
+                "New row and Duplicate add a row after the selected one. Remove drops a row that is not saved yet.",
+                "Ctrl+Enter applies. Tab goes to the next field. Ctrl+Space opens the token list."} : new String[]{
                 "Apply shows an edit in the running game. Save writes all applied edits into their rules files.",
                 "Lock a mod or vanilla against edits in the Mods tab under Tools.",
                 "Ctrl+E closes the editor. Ctrl+Enter applies. Ctrl+Space opens the token list."});
         float y = MARGIN + Ui.HEADING_H + GAP;
-        buildStep(p, x, y, iw);
-        y += STEP_H + ROW_GAP;
+        if (!advanced) buildStep(p, x, y, iw);
 
         float buttonsY = bottom - Ui.BUTTON_H;
         float ruleY = buttonsY - 12f;
@@ -442,6 +485,11 @@ public final class EditorPanel {
         Ui.line(p, x, statusY, iw, LINE_H, status, statusColor);
         Ui.rule(p, x, ruleY, iw);
         buildButtons(p, x, buttonsY, iw);
+        if (advanced) {
+            advancedView.build(p, x, y, iw, statusY - 6f);
+            return;
+        }
+        y += STEP_H + ROW_GAP;
         if (tools) {
             buildTools(p, x, y + GAP - ROW_GAP, iw, statusY - 6f);
             return;
@@ -471,7 +519,7 @@ public final class EditorPanel {
         p.addComponent(box).inTL(x, y);
     }
 
-    private void buildStep(CustomPanelAPI p, float x, float y, float w) {
+    void buildStep(CustomPanelAPI p, float x, float y, float w) {
         CustomPanelAPI strip = Ui.strip(p, x, y, w, STEP_H);
         int count = ConversationHistory.count(dialog);
         String option = ConversationHistory.stepOption(dialog);
@@ -499,7 +547,7 @@ public final class EditorPanel {
         float buttonX = w - PAD - buttonW;
         float buttonY = 4f;
         float textW = w - 3f * PAD - buttonW;
-        RuleFiles.RuleFile target = copyable && targetId != null ? RuleFiles.fileOf(targetId, entry.source.file().relative()) : null;
+        RuleFiles.RuleFile target = copyable ? copyTarget(entry.source) : null;
         String reason = target == null ? null : RuleFiles.copyBlock(entry.source.file(), target);
         Ui.line(strip, PAD, 6f, textW, LINE_H, entry.ruleId, Ui.text());
         Ui.line(strip, PAD, 30f, w - 2f * PAD, LINE_H, reason != null ? reason : entry.state(), reason != null || entry.blocked() ? Ui.neg() : Ui.gray());
@@ -507,7 +555,7 @@ public final class EditorPanel {
             Ui.button(strip, buttonX, buttonY, buttonW, "Apply", Ui.base(), Ui.dark(), entry.readOnly() != null ? null : this::apply);
             return;
         }
-        ButtonAPI copy = Ui.button(strip, buttonX, buttonY, buttonW, "Copy to my mod", Ui.base(), Ui.dark(), reason != null ? null : () -> copy(entry, target));
+        ButtonAPI copy = Ui.button(strip, buttonX, buttonY, buttonW, "Copy to my mod", Ui.base(), Ui.dark(), reason != null ? null : () -> copy(entry.source, target));
         if (target != null && reason == null) {
             Ui.tooltip(strip, copy, 360f, TooltipMakerAPI.TooltipLocation.ABOVE, "Copy to my mod", new String[]{"Copies the whole row into "
                     + target.modName() + ", " + target.shortName() + ". After a restart the game loads the copy instead of this row."});
@@ -714,14 +762,23 @@ public final class EditorPanel {
         rebuild();
     }
 
-    private void copy(Entry entry, RuleFiles.RuleFile target) {
+    // the row's file in the mod marked Go here, null when no mod is marked
+    RuleFiles.RuleFile copyTarget(RuleFiles.Source source) {
+        return targetId == null ? null : RuleFiles.fileOf(targetId, source.file().relative());
+    }
+
+    // opens the Mods tab, where the mod for copies and new rows is marked
+    void askTarget() {
+        tab = TABS.length - 1;
+        view(true, false);
+        status("Mark the mod copies go to first: Go here.", Misc.getHighlightColor());
+    }
+
+    void copy(RuleFiles.Source origin, RuleFiles.RuleFile target) {
         if (target == null) {
-            tools = true;
-            setStatus("Mark the mod copies go to first: Go here.", Misc.getHighlightColor());
-            rebuild();
+            askTarget();
             return;
         }
-        RuleFiles.Source origin = entry.source;
         Map<String, String> cells = origin.cells();
         if (origin.header().contains("notes")) {
             String note = "override of " + origin.file().modName() + " row, copied " + Global.getSettings().getGameVersion();
@@ -829,19 +886,39 @@ public final class EditorPanel {
         Ui.button(p, right - SAVE_W, y, SAVE_W, pending == 0 ? "Save" : "Save (" + pending + ")", Ui.text(), Ui.fill(Ui.GREEN), CutStyle.TL_BR,
                 pending == 0 ? null : this::save);
         Ui.button(p, right - SAVE_W - BUTTON_GAP - SMALL_W, y, SMALL_W, "Close", Ui.base(), Ui.dark(), CutStyle.TL_BR, this::close);
-        Ui.toggle(p, x, y + 1f, TOGGLE_W, Ui.BUTTON_H - 2f, "Edit", !tools, () -> view(false));
-        Ui.toggle(p, x + TOGGLE_W + 5f, y + 1f, TOGGLE_W, Ui.BUTTON_H - 2f, "Tools", tools, () -> view(true));
+        // three toggles of 80 px do not fit a 360 px panel beside Close and Save: there each takes its label's width and a share of what is left
+        String[] names = {"Edit", "Tools", "Advanced"};
+        boolean[] on = {!tools && !advanced, tools, advanced};
+        float room = right - SAVE_W - BUTTON_GAP - SMALL_W - GAP - x - 5f * (names.length - 1);
+        float labels = 0f;
+        for (String name : names) labels += (float) Math.ceil(Ui.width(name, Ui.ORB12));
+        boolean tight = names.length * TOGGLE_W > room;
+        float pad = (float) Math.floor((room - labels) / names.length);
+        float toggleX = x;
+        for (int i = 0; i < names.length; i++) {
+            int index = i;
+            float toggleW = tight ? (float) Math.ceil(Ui.width(names[i], Ui.ORB12)) + pad : TOGGLE_W;
+            Ui.toggle(p, toggleX, y + 1f, toggleW, Ui.BUTTON_H - 2f, names[i], on[i], () -> view(index == 1, index == 2));
+            toggleX += toggleW + 5f;
+        }
     }
 
-    private void view(boolean toolsView) {
+    private void view(boolean toolsView, boolean advancedView) {
         tools = toolsView;
+        if (advanced != advancedView) {
+            advanced = advancedView;
+            place();
+            if (advanced) this.advancedView.status();
+            else setStatus("", Ui.gray());
+            if (advanced) warnVanilla();
+        }
         Entry entry = selectedEntry();
-        if (!tools && memoryChanged && field != null && entry != null) {
+        if (!tools && !advanced && memoryChanged && field != null && entry != null) {
             tokens = Tokens.of(entry.ruleId, dialog);
             field.tokens(tokens, root.getPosition());
             warnTokens();
         }
-        if (!tools) memoryChanged = false;
+        if (!tools && !advanced) memoryChanged = false;
         rebuild();
     }
 
@@ -895,10 +972,52 @@ public final class EditorPanel {
     }
 
     private void save() {
+        advancedView.saving();
         List<String> report = PendingEdits.save();
         for (String line : report) log.info(line);
         boolean failed = PendingEdits.size() > 0;
-        setStatus(String.join(" | ", report), failed ? Ui.neg() : Misc.getPositiveHighlightColor());
+        List<String> loaded = loadWritten();
+        for (String line : loaded) log.info(line);
+        report.addAll(loaded);
+        boolean bad = failed;
+        for (String line : loaded) bad |= !line.startsWith("Loaded");
+        String message = String.join(" | ", report);
+        if (!bad && !loaded.isEmpty()) {
+            int rows = 0;
+            for (String line : report) {
+                if (line.startsWith("Saved ")) rows += Integer.parseInt(line.split(" ")[1]);
+            }
+            message = "Saved " + rows + (rows == 1 ? " row and loaded it" : " rows and loaded them") + ". Back runs the step again with " + (rows == 1 ? "it." : "them.");
+        }
+        if (!loaded.isEmpty()) refresh();
+        setStatus(message, bad ? Ui.neg() : Misc.getPositiveHighlightColor());
         rebuild();
+    }
+
+    // the game reads each rules path again whose saved rows it does not run yet; a path with a row its loader would stop on is left as the game has it
+    private List<String> loadWritten() {
+        Map<String, String> paths = new LinkedHashMap<>();
+        for (PendingEdits.Written file : PendingEdits.written()) {
+            String problem = file.problem() == null ? null : file.file().label() + ", " + file.problem();
+            paths.merge(file.file().relative(), problem == null ? "" : problem, (old, next) -> old.isEmpty() ? next : old);
+        }
+        List<String> report = new ArrayList<>();
+        for (var path : paths.entrySet()) {
+            if (!path.getValue().isEmpty()) {
+                report.add("Not loaded, " + path.getValue() + " The game keeps the rules it has. Fix the row and save again.");
+                continue;
+            }
+            try {
+                RulesReloadPatch.reload(path.getKey(), dialog, LiveRules.memory(dialog));
+                DialogueTracker.reloaded();
+                PendingEdits.loaded(path.getKey());
+                report.add("Loaded " + path.getKey());
+            } catch (RuntimeException ex) {
+                log.error("Dialogue editor: loading " + path.getKey() + " again failed", ex);
+                DialogueTracker.reloaded();
+                report.add("Loading " + path.getKey() + " failed: " + ex.getMessage() + " The game holds only part of that file until a save loads it or a restart.");
+            }
+        }
+        return report;
     }
 }

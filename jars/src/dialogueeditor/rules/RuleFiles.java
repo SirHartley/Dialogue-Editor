@@ -336,6 +336,59 @@ public final class RuleFiles {
         return result;
     }
 
+    // the option ids of these that a row on the click trigger compares $option with, in any rules file
+    public static Set<String> answered(Collection<String> options) {
+        Set<String> answered = new HashSet<>();
+        if (options.isEmpty()) return answered;
+        for (RuleFile file : files()) {
+            try {
+                RulesCsv csv = RulesCsv.rowsWith(bytes(file), List.of(CLICK), options, Integer.MAX_VALUE);
+                int trigger = csv.column("trigger");
+                int conditions = csv.column("conditions");
+                for (RulesCsv.Row row : csv.rows()) {
+                    String rowTrigger = row.value(trigger);
+                    if (row.comment() || rowTrigger == null || !rowTrigger.trim().equals(CLICK) || row.value(conditions) == null) continue;
+                    Matcher option = OPTION.matcher(row.value(conditions));
+                    while (option.find()) {
+                        if (options.contains(option.group(1))) answered.add(option.group(1));
+                    }
+                }
+            } catch (IOException | RuntimeException ex) {
+                // a file that can't be read answers nothing
+            }
+        }
+        return answered;
+    }
+
+    // line of the row with this id in the file, 0 when the file has none or can't be read
+    public static int line(RuleFile file, String id) {
+        try {
+            RulesCsv csv = RulesCsv.rows(bytes(file), Set.of(id));
+            RulesCsv.Row row = csv.row(id);
+            return row == null ? 0 : csv.line(row);
+        } catch (IOException | RuntimeException ex) {
+            return 0;
+        }
+    }
+
+    // true when a rules file of the game or an enabled mod has a row with this id
+    public static boolean taken(String id) {
+        for (RuleFile file : files()) {
+            if (line(file, id) > 0) return true;
+        }
+        return false;
+    }
+
+    // the columns of the file, null when it does not exist or can't be read
+    public static List<String> header(RuleFile file) {
+        try {
+            List<String> header = RulesCsv.rows(bytes(file), Set.<String>of()).header();
+            return header.isEmpty() ? null : new ArrayList<>(header);
+        } catch (IOException | RuntimeException ex) {
+            return null;
+        }
+    }
+
     // FireAll when a script in a rules file fires the trigger that way, else FireBest when one fires it; null when no script does
     public static String firedWith(String trigger) {
         String found = null;

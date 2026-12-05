@@ -1,6 +1,6 @@
 # Dialogue.Editor
 
-Starsector mod (game `0.98.5a`) for mod authors: Ctrl+E in an interaction dialog opens an editor over the side panel that changes rule text, `AddText` lines, option labels and option colours in the running game, and Save writes the edits back into the `rules.csv` they came from, a mod's or the game's. Built on PatchLib, which maps each shown paragraph back to its rule row.
+Starsector mod (game `0.98.5a`) for mod authors: Ctrl+E in an interaction dialog opens an editor over the side panel that changes rule text, `AddText` lines, option labels and option colours in the running game, and Save writes the edits back into the `rules.csv` they came from, a mod's or the game's. Its Advanced view edits whole rows (id, trigger, conditions, script, text, options), adds rows, and Save has the game load the changed rules files again. Built on PatchLib, which maps each shown paragraph back to its rule row.
 
 ## Required workflow
 

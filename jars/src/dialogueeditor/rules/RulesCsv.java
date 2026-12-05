@@ -468,14 +468,28 @@ public final class RulesCsv {
 
     // adds a row at the end, values by column name; every other byte stays, a missing last line break is added first
     public byte[] append(Map<String, String> values) {
+        return insert(null, values);
+    }
+
+    // adds a row behind the given row of this file, at the end for null
+    public byte[] insert(Row after, Map<String, String> values) {
         if (lines != null) throw new IllegalStateException("Only a whole file can be written");
         for (var value : values.entrySet()) {
             if (!value.getValue().isEmpty() && column(value.getKey()) < 0) throw new IllegalStateException("The file has no " + value.getKey() + " column");
         }
+        int index = rows.size();
+        int at = bytes.length;
+        if (after != null) {
+            index = rows.indexOf(after) + 1;
+            if (index <= 0 || after.cells().isEmpty()) throw new IllegalStateException("The row to add behind is not in the file");
+            int end = after.cells().get(after.cells().size() - 1).end();
+            while (end < bytes.length && bytes[end] != '\n') end++;
+            at = Math.min(bytes.length, end + 1);
+        }
         String newline = crlf ? "\r\n" : "\n";
         List<String> expected = new ArrayList<>();
         StringBuilder row = new StringBuilder();
-        if (bytes.length > 0 && bytes[bytes.length - 1] != '\n') row.append(newline);
+        if (at == bytes.length && bytes.length > 0 && bytes[bytes.length - 1] != '\n') row.append(newline);
         for (int i = 0; i < header.size(); i++) {
             String value = straighten(values.getOrDefault(header.get(i), ""));
             expected.add(value);
@@ -484,15 +498,17 @@ public final class RulesCsv {
         }
         row.append(newline);
         byte[] added = row.toString().getBytes(StandardCharsets.UTF_8);
-        byte[] result = Arrays.copyOf(bytes, bytes.length + added.length);
-        System.arraycopy(added, 0, result, bytes.length, added.length);
+        byte[] result = new byte[bytes.length + added.length];
+        System.arraycopy(bytes, 0, result, 0, at);
+        System.arraycopy(added, 0, result, at, added.length);
+        System.arraycopy(bytes, at, result, at + added.length, bytes.length - at);
 
-        RulesCsv after = parse(result);
-        if (!after.header.equals(header) || after.rows.size() != rows.size() + 1) throw new IllegalStateException("File with the new row does not read back with one more row");
+        RulesCsv written = parse(result);
+        if (!written.header.equals(header) || written.rows.size() != rows.size() + 1) throw new IllegalStateException("File with the new row does not read back with one more row");
         for (int i = 0; i < rows.size(); i++) {
-            if (!values(rows.get(i)).equals(values(after.rows.get(i)))) throw new IllegalStateException("File with the new row changes row " + (i + 1));
+            if (!values(rows.get(i)).equals(values(written.rows.get(i < index ? i : i + 1)))) throw new IllegalStateException("File with the new row changes row " + (i + 1));
         }
-        List<String> read = values(after.rows.get(rows.size()));
+        List<String> read = values(written.rows.get(index));
         for (int i = 0; i < expected.size(); i++) {
             if (!normalize(expected.get(i)).equals(normalize(i < read.size() ? read.get(i) : ""))) throw new IllegalStateException("The new row reads back a different value");
         }
