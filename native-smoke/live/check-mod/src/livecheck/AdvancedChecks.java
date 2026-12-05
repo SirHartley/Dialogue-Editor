@@ -472,7 +472,8 @@ public final class AdvancedChecks {
             Tools.type(option(last, "label"), "More option");
             c.note("lines after typing in the last: " + options().size());
             c.expect(options().size() == 5, "typing in the last option line adds an empty one");
-            key(field("script"), FakeEvent.key(28, '\n', true));
+            // ctrl+enter reaches the field with the focus, the last one typed in
+            key(option(options().size() - 2, "label"), FakeEvent.key(28, '\n', true));
             c.frames(3);
         });
         steps.add(c -> {
