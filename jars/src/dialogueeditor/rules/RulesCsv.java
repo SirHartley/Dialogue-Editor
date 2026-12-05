@@ -131,6 +131,75 @@ public final class RulesCsv {
         return heads;
     }
 
+    // the named columns of every row that is no comment, in the order named, without building the other cells; a column the file lacks reads empty.
+    // bad bytes read as ' like in parse, one per byte the decoder gives up on
+    public static List<String[]> cells(byte[] b, String... names) {
+        List<String[]> rows = new ArrayList<>();
+        int at = b.length >= 3 && (b[0] & 0xff) == 0xef && (b[1] & 0xff) == 0xbb && (b[2] & 0xff) == 0xbf ? 3 : 0;
+        int headerEnd = at;
+        while (headerEnd < b.length && b[headerEnd] != '\n') headerEnd++;
+        if (headerEnd >= b.length) return rows;
+        String[] header = new String(b, at, headerEnd - at, StandardCharsets.UTF_8).replace("\r", "").split(",");
+        int[] slots = new int[header.length];
+        for (int i = 0; i < header.length; i++) {
+            String name = header[i].trim();
+            if (name.startsWith("\"")) name = name.substring(1);
+            if (name.endsWith("\"")) name = name.substring(0, name.length() - 1);
+            slots[i] = Arrays.asList(names).indexOf(name);
+        }
+
+        String[] row = null;
+        StringBuilder value = new StringBuilder();
+        boolean rowStart = true;
+        boolean skipped = false;
+        boolean quoted = false;
+        int column = 0;
+        int slot = -1;
+        int run = 0;
+        for (at = headerEnd + 1; at <= b.length; at++) {
+            boolean end = at == b.length;
+            if (rowStart && (end || b[at] != '\r')) {
+                rowStart = false;
+                skipped = end || b[at] == '#' || b[at] == '\n';
+                row = new String[names.length];
+                Arrays.fill(row, "");
+                column = 0;
+                slot = slots.length > 0 ? slots[0] : -1;
+                run = at;
+            }
+            int quote = end ? 0 : quoteLength(b, at);
+            if (quote > 0) {
+                if (slot >= 0) value.append(new String(b, run, at - run, StandardCharsets.UTF_8));
+                int next = at + quote;
+                while (next < b.length && b[next] == '\r') next++;
+                int second = next < b.length ? quoteLength(b, next) : 0;
+                if (second > 0) {
+                    if (slot >= 0) value.append('"');
+                    at = next + second;
+                } else {
+                    quoted = !quoted;
+                    at += quote;
+                }
+                run = at--;
+                continue;
+            }
+            if (quoted && !end || !end && b[at] != ',' && b[at] != '\n') continue;
+            if (slot >= 0) {
+                value.append(new String(b, run, at - run, StandardCharsets.UTF_8));
+                row[slot] = value.toString().replace("\r", "").replace('\u2018', '\'').replace('\ufffd', '\'');
+                value.setLength(0);
+            }
+            column++;
+            slot = column < slots.length ? slots[column] : -1;
+            run = at + 1;
+            if (end || b[at] == '\n') {
+                if (!skipped) rows.add(row);
+                rowStart = true;
+            }
+        }
+        return rows;
+    }
+
     private static boolean plain(byte[] b, int start, int end) {
         for (int i = start; i < end; i++) {
             if (b[i] <= 0 || b[i] == '"') return false;

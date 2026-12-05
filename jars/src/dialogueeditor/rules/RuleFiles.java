@@ -37,6 +37,7 @@ public final class RuleFiles {
     private static final Map<Path, byte[]> vanillaBytes = new HashMap<>();
     private static final Map<Path, Set<String>> names = new HashMap<>();
     private static final Map<Path, List<String[]>> heads = new HashMap<>();
+    private static final Map<Path, Words> words = new HashMap<>();
 
     // the trigger of an option click; a row answers the option its conditions compare $option with
     public static final String CLICK = "DialogOptionSelected";
@@ -129,6 +130,11 @@ public final class RuleFiles {
     }
 
     public record Names(RuleFile file, Set<String> names) {
+    }
+
+    // options map an option id to the label of the first row that adds it
+    public record Words(Set<String> commands, Map<String, String> options) {
+
     }
 
     public record Candidates(List<String> ids, boolean more) {
@@ -298,6 +304,41 @@ public final class RuleFiles {
         Map<String, Integer> counts = new TreeMap<>();
         for (var entry : ids.entrySet()) counts.put(entry.getKey(), entry.getValue().size());
         return counts;
+    }
+
+    // the commands the conditions and scripts of each rules file run and the options its rows add, files in merge order; a file is read once until forgetNames or a write
+    public static List<Words> words() {
+        List<Words> result = new ArrayList<>();
+        for (RuleFile file : files()) {
+            Words found = words.get(file.path());
+            if (found == null) {
+                try {
+                    found = words(bytes(file));
+                } catch (IOException ex) {
+                    continue;
+                } catch (RuntimeException ex) {
+                    found = new Words(Set.of(), Map.of());
+                }
+                words.put(file.path(), found);
+            }
+            result.add(found);
+        }
+        return result;
+    }
+
+    public static Words words(byte[] bytes) {
+        Set<String> commands = new HashSet<>();
+        Map<String, String> options = new LinkedHashMap<>();
+        for (String[] row : RulesCsv.cells(bytes, "conditions", "script", "options")) {
+            for (int column = 0; column < 2; column++) {
+                if (row[column].isEmpty()) continue;
+                for (RowChecks.Call call : RowChecks.commands(row[column])) commands.add(call.name());
+            }
+            for (RowEdits.OptionRow option : RowEdits.optionRows(row[2])) {
+                if (option.raw() == null && !option.id().isBlank()) options.putIfAbsent(option.id().trim(), option.text().trim());
+            }
+        }
+        return new Words(commands, options);
     }
 
     // triggers that the rows answering these option clicks fire from their scripts, each with the first row that fires it
@@ -494,6 +535,7 @@ public final class RuleFiles {
     public static void forgetNames() {
         names.keySet().removeIf(path -> !vanillaBytes.containsKey(path));
         heads.keySet().removeIf(path -> !vanillaBytes.containsKey(path));
+        words.keySet().removeIf(path -> !vanillaBytes.containsKey(path));
     }
 
     public static boolean exists(RuleFile file) {
@@ -544,6 +586,7 @@ public final class RuleFiles {
             if (file.vanilla()) vanillaBytes.put(file.path(), bytes);
             names.remove(file.path());
             heads.remove(file.path());
+            words.remove(file.path());
         } catch (NoSuchFileException ex) {
             throw new IOException("the mod has no folder for " + file.relative() + ", create it first");
         }
