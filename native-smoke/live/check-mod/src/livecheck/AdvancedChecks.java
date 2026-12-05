@@ -87,7 +87,7 @@ public final class AdvancedChecks {
         return (Boolean) De.get(De.panel(), "advanced", boolean.class);
     }
 
-    private static List<?> rows() {
+    static List<?> rows() {
         return (List<?>) De.get(adv(), "rows", List.class);
     }
 
@@ -112,7 +112,7 @@ public final class AdvancedChecks {
         return null;
     }
 
-    private static boolean pick(String id) {
+    static boolean pick(String id) {
         Object row = row(id);
         if (row == null) return false;
         pickRow(row);
@@ -125,7 +125,7 @@ public final class AdvancedChecks {
         Tools.rebuild();
     }
 
-    private static MultilineTextField field(String column) {
+    static MultilineTextField field(String column) {
         return (MultilineTextField) ((Map<?, ?>) De.get(adv(), "fields", Map.class)).get(column);
     }
 
@@ -133,11 +133,11 @@ public final class AdvancedChecks {
         return (List<?>) De.get(adv(), "options", List.class);
     }
 
-    private static MultilineTextField option(int i, String part) {
+    static MultilineTextField option(int i, String part) {
         return (MultilineTextField) De.call(options().get(i), part, MethodType.methodType(MultilineTextField.class));
     }
 
-    private static String problem() {
+    static String problem() {
         return (String) De.get(adv(), "problem", String.class);
     }
 
