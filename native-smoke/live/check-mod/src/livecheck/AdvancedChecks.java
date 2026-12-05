@@ -827,7 +827,7 @@ public final class AdvancedChecks {
                 // since PR 18 a picked row is scrolled into sight, so the offset only moves as far as that needs
                 float window = l.getExternalScroller().getPosition().getHeight();
                 float top = (rows().size() - 1) * 26f;
-                float want = Math.max(top + 22f + 2f - window, 26f);
+                float want = Math.min(Math.max(top + 22f + 2f - window, 26f), Math.max(0f, l.getHeightSoFar() - window));
                 c.expect(Math.abs(l.getExternalScroller().getYOffset() - want) <= 1f, "the row list moves only as far as the picked row needs (want " + want + ", got " + l.getExternalScroller().getYOffset() + ")");
             }
             Object vanilla = null;
