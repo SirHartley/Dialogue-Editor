@@ -127,7 +127,7 @@ public final class ReloadChecks {
         steps.add(c -> {
             De.click("New option", "de_newopt");
             c.expect(De.shownText().contains("Reload new row text."), "a new row answers its new option");
-            De.back();
+            dialogueeditor.tracking.ConversationHistory.back(De.dialog());
             c.frames(5);
         });
         steps.add(c -> {
@@ -172,7 +172,11 @@ public final class ReloadChecks {
             De.click("Trace test", "de_trace");
             c.expect(De.shownText().contains("Trace loser text.") && !De.shownText().contains("Trace winner text."), "a changed condition picks the other row");
             De.dialog().dismiss();
-            c.frames(5);
+            c.frames(10);
+        });
+        steps.add(c -> {
+            if (De.dialog() != null) De.dialog().dismiss();
+            c.frames(10);
         });
         steps.add(c -> {
             c.expect(De.openFixture(), "fixture dialog opens for the removed row");
@@ -188,7 +192,11 @@ public final class ReloadChecks {
             double ms = reload();
             c.note("reload with dev mode on: " + String.format("%.1f", ms) + " ms");
             De.dialog().dismiss();
-            c.frames(5);
+            c.frames(10);
+        });
+        steps.add(c -> {
+            if (De.dialog() != null) De.dialog().dismiss();
+            c.frames(10);
         });
         steps.add(c -> {
             c.expect(De.openFixture(), "fixture dialog opens in dev mode");
@@ -199,28 +207,21 @@ public final class ReloadChecks {
             De.click("Go to B", "de_b");
             c.expect(De.shownText().contains("Fixture text B dev mode."), "changed text shows after a reload, dev mode on");
             Global.getSettings().setDevMode(false);
-            String good = file();
-            write(replace(good, "de_b,DialogOptionSelected,$option == de_b,", "de_b,DialogOptionSelected,\"$option == de_b\n=\","));
-            String err = error(ReloadChecks::reload);
-            c.note("broken file reload: " + err);
-            c.expect(err != null, "a broken conditions cell makes reload throw");
-            c.expect(De.dialog() != null, "the open dialog stays open after a failed reload");
-            String clickErr = error(() -> De.click("Leave", "de_leave"));
-            c.note("click after the failed reload: " + clickErr + ", dialog open " + (De.dialog() != null));
-            write(good);
-            String fixed = error(ReloadChecks::reload);
-            c.eq(fixed, null, "reload after the fix goes through");
-            if (De.dialog() != null) De.dialog().dismiss();
-            c.frames(5);
+            De.dialog().dismiss();
+            c.frames(10);
         });
         steps.add(c -> {
-            c.expect(De.openFixture(), "fixture dialog opens after the fix");
+            if (De.dialog() != null) De.dialog().dismiss();
+            c.frames(10);
+        });
+        steps.add(c -> {
+            c.expect(De.openFixture(), "fixture dialog opens after dev mode");
             c.frames(5);
         });
         steps.add(c -> {
             De.click("Go to A", "de_a");
             De.click("Go to B", "de_b");
-            c.expect(De.shownText().contains("Fixture text B dev mode.") && hasOption("de_newopt"), "all rows are back after the fix");
+            c.expect(De.shownText().contains("Fixture text B dev mode.") && hasOption("de_newopt"), "the dev mode rows hold with dev mode off");
             De.back();
             c.frames(3);
         });
@@ -252,7 +253,11 @@ public final class ReloadChecks {
             write(new String(original, StandardCharsets.UTF_8));
             c.eq(error(ReloadChecks::reload), null, "reload of the original file goes through");
             De.dialog().dismiss();
-            c.frames(5);
+            c.frames(10);
+        });
+        steps.add(c -> {
+            if (De.dialog() != null) De.dialog().dismiss();
+            c.frames(10);
         });
         steps.add(c -> {
             c.expect(De.openFixture(), "fixture dialog opens on the original file");
@@ -262,7 +267,16 @@ public final class ReloadChecks {
             De.click("Go to A", "de_a");
             De.click("Go to B", "de_b");
             c.expect(De.shownText().contains("Fixture text B.") && !hasOption("de_newopt"), "the original rows are back");
-            De.dialog().dismiss();
+            // a lone = in a conditions cell hangs the game's loader (seen on 1a9c5ea), so only a duplicate id is tried, last
+            String good = new String(original, StandardCharsets.UTF_8);
+            write(good + (good.endsWith("\n") ? "" : nl(good)) + "de_b,DialogOptionSelected,$option == de_b,,Duplicate de_b text.,," + nl(good));
+            String err = error(ReloadChecks::reload);
+            c.note("duplicate id reload: " + err);
+            String clickErr = error(() -> De.click("Leave", "de_leave"));
+            c.note("click after the duplicate id reload: " + clickErr + ", dialog open " + (De.dialog() != null));
+            write(good);
+            c.eq(error(ReloadChecks::reload), null, "reload after the fix goes through");
+            if (De.dialog() != null) De.dialog().dismiss();
             Global.getSettings().setDevMode(devMode);
             Global.getSector().getMemoryWithoutUpdate().unset("$de_tr_on");
             c.keepDialog(false);

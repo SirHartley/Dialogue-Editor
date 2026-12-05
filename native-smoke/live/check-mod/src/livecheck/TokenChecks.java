@@ -305,7 +305,6 @@ public final class TokenChecks {
             c.note("status after ctrl+enter: " + De.status());
             c.expect(De.status().startsWith("Applied"), "ctrl+enter applies");
             c.expect(De.shownText().contains("Ctrl enter applied text."), "ctrl+enter text reaches the dialog");
-            De.resetText("de_open", "Fixture opening text.");
         });
         steps.add(c -> {
             setText("line\n".repeat(40));
@@ -391,6 +390,7 @@ public final class TokenChecks {
             c.expect(keyMs < 50.0, "a keystroke with the list open stays under 50 ms (" + String.format("%.2f", keyMs) + " ms)");
             for (int i = 0; i < PAD; i++) global.unset("$de_pad_" + i);
             key(KEY_ESCAPE, false);
+            De.resetText("de_open", "Fixture opening text.");
             EditorPanel.toggle(De.dialog());
             De.dialog().dismiss();
             c.keepDialog(false);

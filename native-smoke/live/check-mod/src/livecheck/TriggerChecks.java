@@ -119,7 +119,7 @@ public final class TriggerChecks {
             EditorPanel.toggle(De.dialog());
             De.dialog().dismiss();
             Global.getSector().getMemoryWithoutUpdate().unset("$de_tr_on");
-            c.frames(5);
+            c.frames(10);
         });
         steps.add(c -> {
             c.note("dialog still open before the market: " + (De.dialog() != null));

@@ -115,6 +115,12 @@ public final class FindChecks {
         });
         steps.add(c -> c.shot("find-common"));
         steps.add(c -> {
+            search("ou");
+            c.note("search 'ou': " + hits().size() + " hits");
+            c.frames(2);
+        });
+        steps.add(c -> c.shot("find-ou"));
+        steps.add(c -> {
             search("Fixture text B");
             int i = index("de_b");
             c.expect(i >= 0, "de_b is found");

@@ -207,6 +207,32 @@ public final class MemoryChecks {
         steps.add(c -> {
             MemoryAPI global = Global.getSector().getMemoryWithoutUpdate();
             for (int i = 0; i < PAD; i++) global.unset("$de_pad_" + i);
+            pick("local");
+            filter("");
+            c.frames(60);
+        });
+        steps.add(c -> c.shot("tooltip-memory"));
+        steps.add(c -> {
+            Tools.tab(Tools.FIND);
+            c.frames(10);
+        });
+        steps.add(c -> c.shot("tooltip-after-tab"));
+        steps.add(c -> {
+            Tools.tab(Tools.MEMORY);
+            c.frames(60);
+        });
+        steps.add(c -> {
+            EditorPanel.toggle(De.dialog());
+            c.frames(10);
+        });
+        steps.add(c -> c.shot("tooltip-after-ctrl-e"));
+        steps.add(c -> {
+            EditorPanel.toggle(De.dialog());
+            c.frames(5);
+        });
+        steps.add(c -> {
+            MemoryAPI global = Global.getSector().getMemoryWithoutUpdate();
+            for (int i = 0; i < PAD; i++) global.unset("$de_pad_" + i);
             PositionAPIHolder.narrow();
             Tools.tab(Tools.MEMORY);
             pick("local");
@@ -218,10 +244,17 @@ public final class MemoryChecks {
             c.shot("memory-360");
         });
         steps.add(c -> {
-            EditorPanel.toggle(De.dialog());
+            Tools.tab(Tools.MEMORY);
+            c.frames(60);
+        });
+        steps.add(c -> {
             De.dialog().dismiss();
             c.keepDialog(false);
-            c.frames(5);
+            c.frames(20);
+        });
+        steps.add(c -> {
+            c.expect(De.dialog() == null, "the dialog is closed with the editor on the Memory tab");
+            c.shot("tooltip-after-dialog");
         });
         return steps;
     }

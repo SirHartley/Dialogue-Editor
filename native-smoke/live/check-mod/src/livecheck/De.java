@@ -43,7 +43,10 @@ public final class De {
         return Global.getSector().getEconomy().getMarketsCopy().get(0).getPrimaryEntity();
     }
 
+    // the fixture target's memory outlives the dialog, so keys earlier groups wrote are cleared first
     static boolean openFixture() {
+        MemoryAPI memory = fixtureTarget().getMemoryWithoutUpdate();
+        for (String key : new String[]{"$de_a", "$de_b", "$de_r", "$de_tr_all1", "$de_new", "$de_bool", "$de_exp", "$de_num"}) memory.unset(key);
         return Global.getSector().getCampaignUI().showInteractionDialog(new RuleBasedInteractionDialogPluginImpl("DETestOpen"), fixtureTarget());
     }
 
