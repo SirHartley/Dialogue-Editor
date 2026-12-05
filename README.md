@@ -42,6 +42,7 @@ Safe to add or remove during a campaign. Supports Version Checker.
 |---|---|
 | Text | The rule's Text cell. With `OR` variants, the variant that was shown; the arrow in front of the entry lists the others and a row that adds one. An empty variant is removed. |
 | AddText, AddTextSmall | The text argument of that line in the Script cell, with all its variants. |
+| Code | Read only. A paragraph Java code added; names the class, method and line that added it. |
 | Option | The label in the Options cell, or in the `SetOptionText` line that set it. |
 | Option colour | The `SetOptionColor` line for that option. Default removes it, a new colour adds one to the row that sets the label. Presets plus any value `SetOptionColor` takes (`r,g,b,a`, a faction id, a settings colour, a `$variable`). |
 
@@ -53,7 +54,7 @@ Every row Save changes gets a line in its notes cell: `edited ingame - for revie
 
 ## Limits
 
-- Text added by code (hub missions, bar events, fleet encounters, descriptions) is not listed.
+- Text added by code (hub missions, bar events, fleet encounters, descriptions) is listed as **Code**, read only; the entry names the class and line that added it, hover shows the two calls before.
 - Copy to my mod creates a missing rules file in the target mod, but not a missing folder.
 - A rules file you change outside the game while it runs no longer matches what the game loaded. The entry says so, and its text can only be edited again after the game read the file again. **Reload file** in its strip does that: it drops the staged changes that no longer match the file, keeps the rest for Save, and has the game load the file. A Save that loads the file, or a restart, does it too.
 - Save does not load a file again when a row the editor did not change would stop the game loading it. The status line names the row; the game keeps the rules it has.
