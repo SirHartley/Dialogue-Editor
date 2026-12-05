@@ -39,6 +39,7 @@ Technical routing for the current implementation, checked against game `0.98.5a-
 | Option colour not shown | `editor/OptionEntry.applyColour` -> `InteractionDialogAPI.setOptionColor`; colour names in [options contract](#options) |
 | Step strip shows the wrong step, or the layout overlaps on a low panel | `editor/EditorPanel.buildStep` (`tracking/ConversationHistory.count` / `stepOption`); `editor/EditorPanel.build` gives the list what a 40 px field or an option's label field and colour rows (`colourRows`) leave, at most 27% of the height |
 | Overlay in the wrong place, clicks reach the dialog below | `editor/EditorPanel` constructor (`rightOfTop` of the text panel) and `Root.processInput` -> `editor/Ui.Canvas.keepMouse` |
+| A tooltip stays on screen after its control is gone | `editor/Ui.dropTooltips`, see [shared constraints](#shared-constraints) |
 | Fleet display or a picture draws over the editor | `editor/EditorPanel.keepOnTop`, see [shared constraints](#shared-constraints) |
 
 ## Registration and lifecycle
@@ -232,4 +233,5 @@ Read in `com.fs.starfarer.campaign.rules.Rules`, the merged spreadsheet loader i
 - The live label is resized with `autoSizeToWidth` and the text panel told to lay out again; whether later paragraphs move with it is not checked in game yet.
 - The patches call down and pass the label through, so other mods' redirects on the same calls still run.
 - The dialog impl is also its visual panel: `showFleetInfo`, `showPlanetInfo`, `showImagePortion` and the like add their panel as a child of the dialog, after the editor, and no callback tells the editor. `EditorPanel.keepOnTop` runs each frame in `Root.advance`, checks `getChildrenCopy2` and re-adds the editor when it is not the last child. `bringComponentToTop` is not used because it also raises the dialog within its own parent. The warning popup of `showCustomDialog` is such a child too, so `keepOnTop` does nothing while `VanillaWarning.showing`.
+- A shown tooltip is a child of the screen's top panel, and only the `advance` of the component it belongs to takes it off again. A panel removes the tooltip of a direct child only, and only when it has faded out. `Ui.tooltip` therefore notes every tooltip it opens and `Ui.dropTooltips` removes the shown ones before the editor removes components: in `EditorPanel.rebuild`, `close` and `dialogClosed`.
 - After a click the editor is marked stale and reloads in `Root.advance`, which runs after the panel's children advanced, so the body is swapped outside the click.

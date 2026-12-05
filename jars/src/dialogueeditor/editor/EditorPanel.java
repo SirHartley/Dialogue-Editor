@@ -109,7 +109,9 @@ public final class EditorPanel {
     }
 
     public static void dialogClosed(Object dialog) {
-        if (open != null && open.dialog == dialog) open = null;
+        if (open == null || open.dialog != dialog) return;
+        Ui.dropTooltips();
+        open = null;
     }
 
     // the dialog impl is a UIPanelAPI and puts its visual panel right of the text panel, 10 px apart
@@ -137,6 +139,7 @@ public final class EditorPanel {
     }
 
     private void close() {
+        Ui.dropTooltips();
         ((UIPanelAPI) dialog).removeComponent(root);
         open = null;
     }
@@ -356,6 +359,7 @@ public final class EditorPanel {
         modsElement = null;
         traceElement = null;
         dirty = false;
+        Ui.dropTooltips();
         if (body != null) root.removeComponent(body);
         float w = root.getPosition().getWidth();
         float h = root.getPosition().getHeight();
