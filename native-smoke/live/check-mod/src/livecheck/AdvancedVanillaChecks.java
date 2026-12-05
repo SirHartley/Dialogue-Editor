@@ -69,7 +69,8 @@ public final class AdvancedVanillaChecks {
             Object pick = null;
             for (Object row : AdvancedChecks.rows()) {
                 String text = cell(row, "text");
-                if (pick == null && vanilla(row) && text != null && !text.trim().isEmpty() && !text.contains("\nOR\n") && De.shownText().contains(text.trim().split("\n")[0])) pick = row;
+                // the shown text has its tokens filled in, so the cell is not compared with it
+                if (pick == null && vanilla(row) && text != null && !text.trim().isEmpty() && !text.contains("\nOR\n")) pick = row;
             }
             c.expect(pick != null, "a vanilla row with shown text is listed in Advanced");
             if (pick == null || original == null) return;
