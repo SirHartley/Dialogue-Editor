@@ -24,6 +24,7 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 // illustrated entities text field, $ and % allowed for rules text; with a token index it colours $names and lists them under the caret
 public class MultilineTextField implements CustomUIPanelPlugin {
@@ -97,6 +98,10 @@ public class MultilineTextField implements CustomUIPanelPlugin {
     private boolean locked;
     private boolean tabStop;
     private Run hint;
+    private List<Mark> marks = new ArrayList<>();
+    private Function<String, Color> markColours;
+    private Runnable onMark;
+    private int markShown = -1;
 
     private boolean listOpen;
     private boolean listWords;
@@ -108,11 +113,15 @@ public class MultilineTextField implements CustomUIPanelPlugin {
     private final List<Run> listDrawn = new ArrayList<>();
     private boolean listStale;
 
-    private record Snapshot(String text, int cursor, int anchor) {
+    private record Snapshot(String text, int cursor, int anchor, List<Mark> marks) {
     }
 
-    // one colour stretch of a line; y counts rows in the token list
-    private record Run(float x, int y, LazyFont.DrawableString string, int tone) {
+    // one colour stretch of a line; y counts rows in the token list; a mark's colour wins over the tone
+    private record Run(float x, int y, LazyFont.DrawableString string, int tone, Color colour) {
+    }
+
+    // a highlighted stretch of the text; colour is a highlight colour token, null for the game's highlight colour
+    record Mark(int start, int end, String colour) {
     }
 
     public MultilineTextField(String text, List<MultilineTextField> focusGroup) {
@@ -206,8 +215,92 @@ public class MultilineTextField implements CustomUIPanelPlugin {
         hint = run(0f, 0, text, GRAY);
     }
 
+    // ctrl+h runs onMark; colours turns a mark's colour token into the colour it is drawn in
+    void marking(Function<String, Color> colours, Runnable onMark) {
+        markColours = colours;
+        this.onMark = onMark;
+    }
+
+    List<Mark> marks() {
+        return List.copyOf(marks);
+    }
+
+    // the marks of the text as it was loaded; undo does not go back past them
+    void marks(List<Mark> marks) {
+        this.marks = new ArrayList<>(marks);
+        this.marks.sort((a, b) -> a.start() - b.start());
+        disposeDrawn();
+    }
+
+    // the mark the caret stands in or at, also while another field has the focus; -1 for none
+    int markAt() {
+        for (int i = 0; i < marks.size(); i++) {
+            if (marks.get(i).start() <= cursor && cursor <= marks.get(i).end()) return i;
+        }
+        return -1;
+    }
+
+    // takes off the marks the selection or the caret touches, else marks the selection or the word at the caret; false when there is nothing to mark
+    boolean toggleMark() {
+        boolean selection = hasSelection();
+        int from = selection ? selectionStart() : cursor;
+        int to = selection ? selectionEnd() : cursor;
+        List<Mark> kept = new ArrayList<>();
+        for (Mark mark : marks) {
+            boolean touched = selection ? mark.start() < to && from < mark.end() : mark.start() <= from && from <= mark.end();
+            if (!touched) kept.add(mark);
+        }
+        if (kept.size() < marks.size()) {
+            remember();
+            marks = kept;
+            marksEdited();
+            return true;
+        }
+        if (!selection) {
+            from = wordStart(cursor);
+            to = wordEnd(cursor);
+            while (from < to && !markable(text.charAt(from))) from++;
+            while (to > from && !markable(text.charAt(to - 1))) to--;
+        }
+        while (from < to && Character.isWhitespace(text.charAt(from))) from++;
+        while (to > from && Character.isWhitespace(text.charAt(to - 1))) to--;
+        if (from >= to || text.substring(from, to).contains("\n")) {
+            buzz();
+            return false;
+        }
+        remember();
+        marks.add(new Mark(from, to, null));
+        marks.sort((a, b) -> a.start() - b.start());
+        marksEdited();
+        return true;
+    }
+
+    // the mark at the caret, or every mark when the caret stands in none, gets the colour; returns how many
+    int colourMarks(String colour) {
+        if (marks.isEmpty()) return 0;
+        int at = markAt();
+        remember();
+        for (int i = 0; i < marks.size(); i++) {
+            Mark mark = marks.get(i);
+            if (at < 0 || i == at) marks.set(i, new Mark(mark.start(), mark.end(), colour));
+        }
+        marksEdited();
+        return at < 0 ? marks.size() : 1;
+    }
+
+    private static boolean markable(char c) {
+        return Character.isLetterOrDigit(c) || c == '$' || c == '_';
+    }
+
+    private void marksEdited() {
+        wordOpen = false;
+        disposeDrawn();
+        if (onEdit != null) onEdit.run();
+    }
+
     // laid out again on the next input or frame
     void setText(String s) {
+        marks.clear();
         text.setLength(0);
         text.append(clean(s));
         cursor = text.length();
@@ -232,6 +325,11 @@ public class MultilineTextField implements CustomUIPanelPlugin {
         if (typing != typingShown) {
             typingShown = typing;
             disposeDrawn();
+            if (onEdit != null) onEdit.run();
+        }
+        int mark = onMark == null ? -1 : markAt();
+        if (mark != markShown) {
+            markShown = mark;
             if (onEdit != null) onEdit.run();
         }
         if (draggingText && position != null) dragScroll(amount);
@@ -569,6 +667,9 @@ public class MultilineTextField implements CustomUIPanelPlugin {
                 else restore(undo, redo);
             }
             case Keyboard.KEY_Y -> restore(redo, undo);
+            case Keyboard.KEY_H -> {
+                if (onMark != null) onMark.run();
+            }
             default -> {
             }
         }
@@ -615,10 +716,40 @@ public class MultilineTextField implements CustomUIPanelPlugin {
 
         if (!(wordChar && wordOpen && from == to && from == cursor)) remember();
         text.replace(from, to, s);
+        shiftMarks(from, to, s.length(), wordChar && s.chars().allMatch(c -> markable((char) c)));
         cursor = from + s.length();
         anchor = cursor;
         wordOpen = wordChar;
         edited();
+    }
+
+    // marks after the edit move, an edit inside a mark resizes it, letters typed at its end grow it, one across its edge leaves what is outside
+    private void shiftMarks(int from, int to, int length, boolean grows) {
+        if (marks.isEmpty()) return;
+        int delta = length - (to - from);
+        List<Mark> moved = new ArrayList<>();
+        for (Mark mark : marks) {
+            int start = mark.start();
+            int end = mark.end();
+            if (from == to) {
+                if (from <= start) {
+                    start += delta;
+                    end += delta;
+                } else if (from < end || from == end && grows) end += delta;
+            } else if (to <= start) {
+                start += delta;
+                end += delta;
+            } else if (from < end) {
+                if (from >= start && to <= end) end += delta;
+                else if (from <= start && to >= end) end = start;
+                else if (from < start) {
+                    start = from + length;
+                    end += delta;
+                } else end = from;
+            }
+            if (end > start) moved.add(new Mark(start, end, mark.colour()));
+        }
+        marks = moved;
     }
 
     private void remember() {
@@ -628,7 +759,7 @@ public class MultilineTextField implements CustomUIPanelPlugin {
     }
 
     private Snapshot snapshot() {
-        return new Snapshot(text.toString(), cursor, anchor);
+        return new Snapshot(text.toString(), cursor, anchor, List.copyOf(marks));
     }
 
     private void restore(Deque<Snapshot> from, Deque<Snapshot> to) {
@@ -642,6 +773,7 @@ public class MultilineTextField implements CustomUIPanelPlugin {
         text.append(state.text());
         cursor = state.cursor();
         anchor = state.anchor();
+        marks = new ArrayList<>(state.marks());
         wordOpen = false;
         edited();
     }
@@ -987,13 +1119,17 @@ public class MultilineTextField implements CustomUIPanelPlugin {
     }
 
     private Run run(float x, int y, String s, int tone) {
+        return run(x, y, s, tone, null);
+    }
+
+    private Run run(float x, int y, String s, int tone, Color colour) {
         LazyFont.DrawableString string = font.createText(s, Color.WHITE, fontSize);
         string.setAnchor(LazyFont.TextAnchor.TOP_LEFT);
-        return new Run((float) Math.floor(x), y, string, tone);
+        return new Run((float) Math.floor(x), y, string, tone, colour);
     }
 
     private void draw(Run run, float x, float y) {
-        run.string().setBaseColor(tones[run.tone()]);
+        run.string().setBaseColor(run.colour() == null ? tones[run.tone()] : withAlpha(run.colour(), toneAlpha));
         run.string().draw(x + run.x(), y);
     }
 
@@ -1048,17 +1184,35 @@ public class MultilineTextField implements CustomUIPanelPlugin {
         runs = new ArrayList<>();
         int start = lines.get(line)[0];
         int end = lines.get(line)[1];
+        int typing = typing();
         int from = start;
-        for (Tokens.Span span : spans) {
-            if (span.end() <= from || span.start() >= end) continue;
-            int spanStart = Math.max(from, span.start());
-            int spanEnd = Math.min(end, span.end());
-            if (spanStart > from) runs.add(run(width(start, from), 0, text.substring(from, spanStart), TEXT));
-            int tone = span.known() ? KNOWN : span.start() == typing() ? TEXT : UNKNOWN;
-            runs.add(run(width(start, spanStart), 0, text.substring(spanStart, spanEnd), tone));
-            from = spanEnd;
+        int span = 0;
+        int mark = 0;
+        while (from < end) {
+            while (span < spans.size() && spans.get(span).end() <= from) span++;
+            while (mark < marks.size() && marks.get(mark).end() <= from) mark++;
+            int to = end;
+            int tone = TEXT;
+            if (span < spans.size()) {
+                Tokens.Span at = spans.get(span);
+                if (at.start() > from) to = Math.min(to, at.start());
+                else {
+                    to = Math.min(to, at.end());
+                    tone = at.known() ? KNOWN : at.start() == typing ? TEXT : UNKNOWN;
+                }
+            }
+            Color colour = null;
+            if (mark < marks.size()) {
+                Mark at = marks.get(mark);
+                if (at.start() > from) to = Math.min(to, at.start());
+                else {
+                    to = Math.min(to, at.end());
+                    colour = markColours == null ? Misc.getHighlightColor() : markColours.apply(at.colour());
+                }
+            }
+            runs.add(run(width(start, from), 0, text.substring(from, to), tone, colour));
+            from = to;
         }
-        if (from < end) runs.add(run(width(start, from), 0, text.substring(from, end), TEXT));
         drawn.put(line, runs);
         return runs;
     }

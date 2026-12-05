@@ -18,6 +18,7 @@ import com.fs.starfarer.api.ui.UIComponentAPI;
 import com.fs.starfarer.api.ui.UIPanelAPI;
 import com.fs.starfarer.api.util.Misc;
 import dialogueeditor.rules.RowEdits;
+import dialogueeditor.rules.RowHighlights;
 import dialogueeditor.rules.RuleFiles;
 import dialogueeditor.rules.TextChecks;
 import dialogueeditor.tracking.ConversationHistory;
@@ -35,6 +36,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Consumer;
 
 // overlay on the dialog's visual panel; ctrl+e opens and closes it
 public final class EditorPanel {
@@ -67,6 +69,7 @@ public final class EditorPanel {
     static final float TABLE_ROW_H = 20f;
     private static final float COLOUR_FIELD_H = 28f;
     private static final String[] PRESETS = {null, "highlight", "good", "bad", "gray", "story"};
+    private static final String[] MARK_PRESETS = {null, "good", "bad", "gray", "story"};
 
     private static EditorPanel open;
 
@@ -89,6 +92,8 @@ public final class EditorPanel {
     private boolean applyAsked;
     private Tokens tokens;
     private String fieldWarning;
+    private RowHighlights.Highlights highlighting;
+    private int markRow = -2;
     private boolean tools;
     private boolean advanced;
     // the Advanced view covers the dialog's text, so the editor is closed to read it and comes back as it was
@@ -331,7 +336,15 @@ public final class EditorPanel {
             field.tokens(tokens, root.getPosition());
             field.onEdit(this::warnField);
             field.onApply(() -> applyAsked = true);
+            field.marking(token -> LiveRules.colour(token, dialog), this::mark);
         }
+        highlighting = field == null ? null : entry.highlights();
+        if (highlighting != null && highlighting.locked() == null) {
+            List<MultilineTextField.Mark> marks = marksOf(field.getText(), highlighting);
+            if (marks == null) highlighting = new RowHighlights.Highlights(highlighting.words(), highlighting.colours(), "A highlight word is not in this text, use the Advanced view");
+            else field.marks(marks);
+        }
+        markRow = highlighting == null ? -2 : markRow();
         warnField();
         colourField = entry instanceof OptionEntry option ? new MultilineTextField(option.colour() == null ? "" : option.colour(), focusGroup) : null;
     }
@@ -433,6 +446,7 @@ public final class EditorPanel {
 
     // a name nothing knows or odd text is named in the status line and blocks nothing; runs per edit and when the caret leaves a name, so the panel is only built again when the line changes
     private void warnField() {
+        if (field != null && highlighting != null && markRow() != markRow) dirty = true;
         String warning = field == null || selectedEntry() instanceof CodeEntry ? null : checkField(field.typing(), field.caret());
         if (Objects.equals(warning, fieldWarning)) return;
         if (warning != null && (status.isEmpty() || status.equals(fieldWarning))) setStatus(warning, Misc.getHighlightColor());
@@ -444,7 +458,22 @@ public final class EditorPanel {
     private String checkField(int typing, int caret) {
         String text = field.getText();
         String warning = tokens.unknown(text, typing);
-        return warning != null ? warning : TextChecks.text(text, caret);
+        if (warning == null) warning = TextChecks.text(text, caret);
+        return warning != null ? warning : markWarning(text);
+    }
+
+    // the game takes the first whole word match after the highlight before, which need not be the marked one
+    private String markWarning(String text) {
+        if (highlighting == null || highlighting.locked() != null) return null;
+        List<MultilineTextField.Mark> marks = field.marks();
+        List<String> words = new ArrayList<>();
+        for (MultilineTextField.Mark mark : marks) words.add(text.substring(mark.start(), mark.end()));
+        int[] at = RowHighlights.place(text, words);
+        for (int i = 0; i < at.length; i++) {
+            if (at[i] < 0) return "Highlight \"" + words.get(i) + "\" is not a whole word";
+            if (at[i] != marks.get(i).start()) return "An earlier \"" + words.get(i) + "\" gets the highlight";
+        }
+        return null;
     }
 
     private void rebuild() {
@@ -501,6 +530,7 @@ public final class EditorPanel {
                 "Ctrl+Enter applies. Tab goes to the next field. Ctrl+Space opens the token list."} : new String[]{
                 "Apply shows an edit in the running game. Save writes all applied edits into their rules files.",
                 "Lock a mod or vanilla against edits in the Mods tab under Tools.",
+                "Ctrl+H highlights the word at the caret or the selection, again takes it off. Apply keeps highlights with the text.",
                 "Ctrl+E closes the editor. Ctrl+Enter applies. Ctrl+Space opens the token list."});
         float y = MARGIN + Ui.HEADING_H + GAP;
         if (!advanced) buildStep(p, x, y, iw);
@@ -524,7 +554,7 @@ public final class EditorPanel {
 
         // the list keeps its height whatever is selected, so it leaves room for an option's colour rows
         Entry entry = selectedEntry();
-        float colourH = colourRows(iw) * (COLOUR_FIELD_H + 4f) - 4f;
+        float colourH = colourRows(iw, PRESETS) * (COLOUR_FIELD_H + 4f) - 4f;
         float pitch = ROW_H + ROW_GAP;
         float room = entryY - GAP - y - SECTION - Math.max(MIN_FIELD_H, COLOUR_FIELD_H + GAP + colourH);
         int rows = (int) Math.floor(Math.min(h * 0.27f + ROW_GAP, room + ROW_GAP - 2f) / pitch);
@@ -537,9 +567,13 @@ public final class EditorPanel {
         y += listH + under;
         if (entry == null) return;
 
-        float fieldBottom = entryY - GAP - (entry instanceof OptionEntry ? colourH + GAP : 0f);
+        boolean marked = marked();
+        float markH = colourRows(iw, MARK_PRESETS) * (COLOUR_FIELD_H + 4f) - 4f;
+        float fieldBottom = entryY - GAP - (entry instanceof OptionEntry ? colourH + GAP : marked ? markH + GAP : 0f);
         float fieldH = Math.max(COLOUR_FIELD_H, fieldBottom - y);
-        if (entry instanceof OptionEntry option) buildColour(p, option, x, y + fieldH + GAP, iw);
+        if (entry instanceof OptionEntry option) buildColour(p, x, y + fieldH + GAP, iw, PRESETS, Misc.getButtonTextColor(), option.colourWhere() != null, token -> colour(option, token));
+        if (marked) buildMarks(p, x, y + fieldH + GAP, iw);
+        if (highlighting != null) markRow = markRow();
         buildEntry(p, entry, x, entryY, iw);
         // added last: its token list draws over the strips below and takes their clicks
         CustomPanelAPI box = p.createCustomPanel(iw, fieldH, field);
@@ -914,20 +948,19 @@ public final class EditorPanel {
     }
 
     // presets, colour field and Set in one row when they fit; else the field and Set get their own row, and narrow panels split the presets
-    private void buildColour(CustomPanelAPI p, OptionEntry option, float x, float y, float w) {
-        boolean editable = option.colourWhere() != null;
-        int rows = colourRows(w);
+    private void buildColour(CustomPanelAPI p, float x, float y, float w, String[] presets, Color plain, boolean editable, Consumer<String> pick) {
+        int rows = colourRows(w, presets);
         float rowH = COLOUR_FIELD_H + 4f;
         float buttonY = (float) Math.floor((COLOUR_FIELD_H - Ui.BUTTON_H) / 2f);
-        int perRow = rows == 3 ? (PRESETS.length + 1) / 2 : PRESETS.length;
+        int perRow = rows == 3 ? (presets.length + 1) / 2 : presets.length;
         float equal = (float) Math.floor((w - 4f * (perRow - 1)) / perRow);
         float px = x;
-        for (int i = 0; i < PRESETS.length; i++) {
-            String preset = PRESETS[i];
+        for (int i = 0; i < presets.length; i++) {
+            String preset = presets[i];
             if (rows == 3 && i == perRow) px = x;
             float bw = rows == 3 ? equal : Ui.buttonWidth(presetName(preset));
-            Ui.button(p, px, y + (rows == 3 ? i / perRow : 0) * rowH + buttonY, bw, presetName(preset), presetColor(preset), Ui.dark(),
-                    editable ? () -> colour(option, preset) : null);
+            Ui.button(p, px, y + (rows == 3 ? i / perRow : 0) * rowH + buttonY, bw, presetName(preset), preset == null ? plain : presetColor(preset), Ui.dark(),
+                    editable ? () -> pick.accept(preset) : null);
             px += bw + 4f;
         }
         float fieldX = rows == 1 ? px + 4f : x;
@@ -937,13 +970,13 @@ public final class EditorPanel {
         p.addComponent(box).inTL(fieldX, fieldY);
         Ui.button(p, x + w - SET_W, fieldY + buttonY, SET_W, "Set", Ui.base(), Ui.dark(), editable ? () -> {
             String token = colourField.getText().trim();
-            colour(option, token.isEmpty() ? null : token);
+            pick.accept(token.isEmpty() ? null : token);
         } : null);
     }
 
-    private static int colourRows(float w) {
+    private static int colourRows(float w, String[] names) {
         float presets = -4f;
-        for (String preset : PRESETS) presets += Ui.buttonWidth(presetName(preset)) + 4f;
+        for (String preset : names) presets += Ui.buttonWidth(presetName(preset)) + 4f;
         if (presets + 8f + MIN_COLOUR_W + 4f + SET_W <= w) return 1;
         return presets <= w ? 2 : 3;
     }
@@ -953,8 +986,92 @@ public final class EditorPanel {
     }
 
     private static Color presetColor(String preset) {
-        if (preset == null) return Misc.getButtonTextColor();
         return new Misc.Token(preset, Misc.TokenType.LITERAL).getColor(null);
+    }
+
+    // the colour row of the highlights: for the one at the caret, or for all when the caret stands in none
+    private void buildMarks(CustomPanelAPI p, float x, float y, float w) {
+        int row = markRow();
+        if (colourField == null || row != markRow) {
+            if (colourField != null) focusGroup.remove(colourField);
+            colourField = new MultilineTextField(markColour(), focusGroup);
+        }
+        buildColour(p, x, y, w, MARK_PRESETS, Misc.getHighlightColor(), true, this::colourMarks);
+    }
+
+    private boolean marked() {
+        return field != null && highlighting != null && highlighting.locked() == null && !field.marks().isEmpty();
+    }
+
+    // which colour the row shows: -2 no marks, -1 all marks, else the mark at the caret
+    private int markRow() {
+        return field.marks().isEmpty() ? -2 : field.markAt();
+    }
+
+    private String markColour() {
+        List<MultilineTextField.Mark> marks = field.marks();
+        int at = field.markAt();
+        String colour = marks.get(Math.max(0, at)).colour();
+        for (MultilineTextField.Mark mark : marks) {
+            if (at < 0 && !Objects.equals(mark.colour(), colour)) return "";
+        }
+        return colour == null ? "" : colour;
+    }
+
+    // ctrl+h in the field
+    private void mark() {
+        Entry entry = selectedEntry();
+        String blocked = entry == null ? null : entry.readOnly();
+        if (blocked == null && highlighting == null) blocked = "Highlights are set on the shown text and AddText lines";
+        if (blocked == null) blocked = highlighting.locked();
+        if (blocked != null) {
+            status(blocked, Ui.neg());
+            return;
+        }
+        field.toggleMark();
+    }
+
+    private void colourMarks(String token) {
+        int count = field.colourMarks(token);
+        if (colourField != null) focusGroup.remove(colourField);
+        colourField = new MultilineTextField(token == null ? "" : token, focusGroup);
+        setStatus((count == 1 ? "Colour set" : "Colour set for all " + count + " highlights") + ", Apply keeps it", Ui.gray());
+        rebuild();
+    }
+
+    // null when a word is not where the game finds it in this text
+    private static List<MultilineTextField.Mark> marksOf(String text, RowHighlights.Highlights highlights) {
+        List<String> words = highlights.words();
+        int[] at = RowHighlights.place(text, words);
+        List<MultilineTextField.Mark> marks = new ArrayList<>();
+        for (int i = 0; i < at.length; i++) {
+            if (words.get(i).isEmpty()) continue;
+            if (at[i] < 0) return null;
+            marks.add(new MultilineTextField.Mark(at[i], at[i] + words.get(i).length(), i < highlights.colours().size() ? highlights.colours().get(i) : null));
+        }
+        return marks;
+    }
+
+    private record Highlight(List<String> words, List<String> colours) {
+
+    }
+
+    // the marks as highlight lines, null when the row says the same already; no colour and h are the same colour
+    private Highlight highlightChange(String text) {
+        if (highlighting == null || highlighting.locked() != null || text.isBlank()) return null;
+        List<String> words = new ArrayList<>();
+        List<String> colours = new ArrayList<>();
+        List<String> now = new ArrayList<>();
+        for (MultilineTextField.Mark mark : field.marks()) {
+            words.add(text.substring(mark.start(), mark.end()));
+            colours.add(mark.colour());
+            now.add(Objects.requireNonNullElse(mark.colour(), RowHighlights.DEFAULT));
+        }
+        List<String> before = new ArrayList<>();
+        for (int i = 0; i < highlighting.words().size(); i++) {
+            before.add(i < highlighting.colours().size() ? highlighting.colours().get(i) : RowHighlights.DEFAULT);
+        }
+        return words.equals(highlighting.words()) && now.equals(before) ? null : new Highlight(words, colours);
     }
 
     private void buildButtons(CustomPanelAPI p, float x, float y, float w) {
@@ -1015,7 +1132,14 @@ public final class EditorPanel {
             return;
         }
         try {
-            String warning = entry.apply(field.getText(), dialog);
+            String text = field.getText();
+            Highlight change = highlightChange(text);
+            boolean same = text.replaceAll("\\s+$", "").equals(entry.text());
+            String warning = same && change != null ? null : entry.apply(text, dialog);
+            if (change != null) {
+                entry.highlight(change.words(), change.colours(), dialog);
+                highlighting = entry.highlights();
+            }
             if (!unfolded.isEmpty()) variants(entry);
             String applied = "Applied, " + PendingEdits.size() + " unsaved";
             String check = checkField(-1, -1);

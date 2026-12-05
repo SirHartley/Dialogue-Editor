@@ -4,9 +4,12 @@ import com.fs.starfarer.api.campaign.InteractionDialogAPI;
 import com.fs.starfarer.api.campaign.rules.RuleAPI;
 import com.fs.starfarer.api.util.Misc;
 import dialogueeditor.rules.RowEdits;
+import dialogueeditor.rules.RowHighlights;
 import dialogueeditor.rules.RuleFiles;
 import dialogueeditor.rules.ScriptTokens;
 import dialogueeditor.tracking.DialogueTracker;
+
+import java.util.List;
 
 // a paragraph from an AddText or AddTextSmall line in a rule's script; the whole argument, all variants
 final class CommandTextEntry extends Entry {
@@ -60,5 +63,16 @@ final class CommandTextEntry extends Entry {
         String first = value.split("\n" + "OR" + "\n", -1)[0].trim();
         LiveRules.relabel(shown.label(), shown.panel(), LiveRules.replaceTokens(ruleId, first, dialog));
         return token == null ? "The running rule gets the line with Save" : null;
+    }
+
+    @Override
+    RowHighlights.Highlights highlights() {
+        return source == null ? null : RowHighlights.of(source.cell("script"), shown.command(), shown.raw());
+    }
+
+    @Override
+    void highlight(List<String> words, List<String> colours, InteractionDialogAPI dialog) {
+        stageHighlights(shown.command(), shown.raw(), words, colours);
+        LiveRules.highlight(shown.label(), ruleId, words, colours, dialog);
     }
 }

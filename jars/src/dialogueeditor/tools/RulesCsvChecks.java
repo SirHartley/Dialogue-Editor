@@ -3,6 +3,7 @@ package dialogueeditor.tools;
 import dialogueeditor.rules.RowChecks;
 import dialogueeditor.rules.TextChecks;
 import dialogueeditor.rules.RowEdits;
+import dialogueeditor.rules.RowHighlights;
 import dialogueeditor.rules.RowWords;
 import dialogueeditor.rules.RuleFiles;
 import dialogueeditor.rules.RuleNames;
@@ -14,6 +15,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -43,6 +45,7 @@ public final class RulesCsvChecks {
         checkRowChecks();
         checkWords();
         checkText();
+        checkHighlights();
         for (String arg : args) checkFile(Path.of(arg));
         System.out.println("Rules csv: " + checks + " checks passed");
     }
@@ -345,6 +348,48 @@ public final class RulesCsvChecks {
         require(TextChecks.text("a".repeat(TextChecks.LONG), -1) == null, "a paragraph at the limit passes");
     }
 
+    private static void checkHighlights() {
+        String rule = "SetTextHighlightColors bad h\nSetTextHighlights \"$playerName\" credits\nAddText \"More.\"\nSetTextHighlights more";
+        RowHighlights.Highlights text = RowHighlights.of(rule, null, null);
+        require(text.locked() == null && text.words().equals(List.of("$playerName", "credits")) && text.colours().equals(List.of("bad", "h")), "rule text highlights read");
+        RowHighlights.Highlights added = RowHighlights.of(rule, "AddText", "More.");
+        require(added.locked() == null && added.words().equals(List.of("more")) && added.colours().isEmpty(), "AddText highlights read");
+        same(RowHighlights.set(rule, null, null, text, List.of("$playerName", "Ludd"), Arrays.asList(null, "good")),
+                "SetTextHighlightColors h good\nSetTextHighlights \"$playerName\" Ludd\nAddText \"More.\"\nSetTextHighlights more", "words keep their token, new ones are added");
+        same(RowHighlights.set(rule, null, null, text, List.of(), List.of()), "AddText \"More.\"\nSetTextHighlights more", "no highlights drop both lines");
+        same(RowHighlights.set(rule, null, null, text, List.of("credits"), Arrays.asList((String) null)),
+                "SetTextHighlights credits\nAddText \"More.\"\nSetTextHighlights more", "default colours drop the colour line");
+        same(RowHighlights.set(rule, "AddText", "More.", added, List.of("More"), List.of("story")),
+                "SetTextHighlightColors bad h\nSetTextHighlights \"$playerName\" credits\nAddText \"More.\"\nSetTextHighlightColors story\nSetTextHighlights More", "colour line goes before the words");
+        String plain = "AddText \"A b.\"\nFireAll X";
+        same(RowHighlights.set(plain, "AddText", "A b.", RowHighlights.of(plain, "AddText", "A b."), List.of("b"), Arrays.asList((String) null)),
+                "AddText \"A b.\"\nSetTextHighlights b\nFireAll X", "new lines go under their AddText");
+        same(RowHighlights.set("FireAll X", null, null, RowHighlights.of("FireAll X", null, null), List.of("$heOrShe", "two words"), Arrays.asList(null, null)),
+                "SetTextHighlights \"$heOrShe\" \"two words\"\nFireAll X", "rule text lines go on top, new $ words quoted");
+        same(RowHighlights.set("", null, null, RowHighlights.of("", null, null), List.of("a"), List.of("good")), "SetTextHighlightColors good\nSetTextHighlights a", "empty script");
+        same(RowHighlights.set("Highlight a", null, null, RowHighlights.of("Highlight a", null, null), List.of("b"), Arrays.asList((String) null)), "Highlight b", "Highlight keeps its name");
+        require(RowHighlights.of("FireAll X\nSetTextHighlights a", null, null).words().isEmpty(), "lines after a paragraph command belong to it");
+        require(RowHighlights.of("$global.x = 1\nunset $y\nSetTextHighlights a", null, null).words().equals(List.of("a")), "memory lines add no paragraph");
+        require(RowHighlights.of("SetTextHighlights a\nSetTextHighlights b", null, null).locked() != null, "two highlight lines are locked");
+        require(RowHighlights.of("SetTextHighlights a\nSetTextHighlightColors bad", null, null).locked() != null, "colour line after the words is locked");
+        require(RowHighlights.of("AddText x", "AddText", "y").locked() != null, "missing AddText line is locked");
+        try {
+            RowHighlights.set(rule, null, null, added, List.of("a"), Arrays.asList((String) null));
+            require(false, "changed highlights are refused");
+        } catch (RowEdits.EditException expected) {
+            require(true, "changed highlights are refused");
+        }
+        require(Arrays.equals(RowHighlights.place("Ludd and Luddic Ludd", List.of("Ludd", "Ludd")), new int[]{0, 16}), "place takes whole words in order");
+        require(Arrays.equals(RowHighlights.place("Luddic only", List.of("Ludd")), new int[]{-1}), "part of a word is no match");
+        require(Arrays.equals(RowHighlights.place("costs 1,000 credits.", List.of("1,000", "credits")), new int[]{6, 12}), "numbers and a full stop after");
+        require(Arrays.equals(RowHighlights.place("x a, b", List.of("b", "a", "x")), new int[]{5, -1, -1}), "a word before the last match is lost, and all after it");
+        require(Arrays.equals(RowHighlights.place("line\nnext", List.of("next")), new int[]{5}), "a line break ends a word");
+    }
+
+    private static void same(String actual, String expected, String message) {
+        require(expected.equals(actual), message + " (" + actual.replace("\n", "|") + ")");
+    }
+
     private static void bad(String problem, String start, String message) {
         require(problem != null && problem.startsWith(start), message + (problem == null ? "" : " (" + problem + ")"));
     }
@@ -418,7 +463,32 @@ public final class RulesCsvChecks {
         checkHeads(path, original);
         checkLoads(path, csv);
         checkCells(path, original, csv);
+        checkHighlightsOf(path, csv);
         System.out.println(path + ": " + rows.size() + " rows, parsed in " + parseMs + " ms, " + edited + " edits verified");
+    }
+
+    // every highlight group the editor can edit writes back as it was when nothing changes
+    private static void checkHighlightsOf(Path path, RulesCsv csv) {
+        int script = csv.column("script");
+        int groups = 0;
+        for (RulesCsv.Row row : csv.rows()) {
+            String cell = row.comment() ? null : row.value(script);
+            if (cell == null || !RowEdits.hasHighlights(cell)) continue;
+            List<String[]> owners = new ArrayList<>();
+            owners.add(new String[]{null, null});
+            for (RowEdits.ScriptLine line : RowEdits.script(cell)) {
+                if ((line.command().equals("AddText") || line.command().equals("AddTextSmall")) && line.arg(0) != null) owners.add(new String[]{line.command(), line.arg(0)});
+            }
+            for (String[] owner : owners) {
+                RowHighlights.Highlights highlights = RowHighlights.of(cell, owner[0], owner[1]);
+                if (highlights.locked() != null || highlights.words().isEmpty()) continue;
+                List<String> colours = new ArrayList<>();
+                for (int i = 0; i < highlights.words().size(); i++) colours.add(i < highlights.colours().size() ? highlights.colours().get(i) : null);
+                require(cell.equals(RowHighlights.set(cell, owner[0], owner[1], highlights, highlights.words(), colours)), path + " " + row.value(0) + " highlights write back unchanged");
+                groups++;
+            }
+        }
+        System.out.println(path + ": " + groups + " highlight groups write back unchanged");
     }
 
     // the read of single columns gives the cells of a full read, row by row

@@ -3,6 +3,7 @@ package dialogueeditor.editor;
 import com.fs.starfarer.api.campaign.InteractionDialogAPI;
 import com.fs.starfarer.api.campaign.rules.RuleAPI;
 import dialogueeditor.rules.RowEdits;
+import dialogueeditor.rules.RowHighlights;
 import dialogueeditor.rules.RuleFiles;
 import dialogueeditor.tracking.DialogueTracker;
 
@@ -71,5 +72,17 @@ final class TextEntry extends Entry {
         shown.raw(value);
         LiveRules.relabel(shown.label(), shown.panel(), LiveRules.replaceTokens(ruleId, value, dialog));
         return null;
+    }
+
+    // the lines right after the text, before the script's first line that adds a paragraph; shared by all variants
+    @Override
+    RowHighlights.Highlights highlights() {
+        return source == null ? null : RowHighlights.of(source.cell("script"), null, null);
+    }
+
+    @Override
+    void highlight(List<String> words, List<String> colours, InteractionDialogAPI dialog) {
+        stageHighlights(null, null, words, colours);
+        LiveRules.highlight(shown.label(), ruleId, words, colours, dialog);
     }
 }

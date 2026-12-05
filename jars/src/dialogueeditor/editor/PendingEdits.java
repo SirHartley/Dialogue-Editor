@@ -379,7 +379,7 @@ public final class PendingEdits {
             RulesCsv.Row row = entry.getKey();
             Map<Integer, String> changed = cells.get(row);
             List<String> items = new ArrayList<>(entry.getValue());
-            if (textChanged.containsKey(row) && RowEdits.hasHighlights(value(row, changed, scriptColumn))) items.add("check highlights");
+            if (textChanged.containsKey(row) && !items.contains("highlights") && RowEdits.hasHighlights(value(row, changed, scriptColumn))) items.add("check highlights");
             if (notesColumn >= 0) changed.put(notesColumn, RowEdits.addReview(value(row, changed, notesColumn), items, ""));
             else changed.put(scriptColumn, RowEdits.addReview(value(row, changed, scriptColumn), items, "# "));
         }

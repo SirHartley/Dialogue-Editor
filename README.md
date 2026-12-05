@@ -44,13 +44,16 @@ Safe to add or remove during a campaign. Supports Version Checker.
 | AddText, AddTextSmall | The text argument of that line in the Script cell, with all its variants. |
 | Code | Read only. A paragraph Java code added; names the class, method and line that added it. |
 | Option | The label in the Options cell, or in the `SetOptionText` line that set it. |
+| Highlights | The `SetTextHighlights` (or `Highlight`) and `SetTextHighlightColors` lines that follow the text or its AddText line. Written as the game reads them: colours first, then the words. |
 | Option colour | The `SetOptionColor` line for that option. Default removes it, a new colour adds one to the row that sets the label. Presets plus any value `SetOptionColor` takes (`r,g,b,a`, a faction id, a settings colour, a `$variable`). |
 
 `$tokens` stay as you type them and are replaced when the paragraph shows. Typing `$` opens a list under the caret with every token and memory key the dialog can print right now, its current value and where it comes from, followed by the names your mods' and the game's rules files use. Up and Down pick, Enter or Tab inserts, Esc closes, **Ctrl+Space** opens it anywhere. Known names are drawn in the interface colour. A name nothing knows is orange and named in the status line with the closest match; it does not block Apply. The status line also names two spaces between words, a quote that is not closed and a paragraph much longer than the game's own; none of them block Apply.
 
 **Ctrl+Enter** applies the text.
 
-Every row Save changes gets a line in its notes cell: `edited ingame - for review - changes: <list>` (`new row` for an added one), so you can find and review the edits later. A text edit on a row with text highlights adds `check highlights`: highlights match words, so they stop working when those words change.
+**Ctrl+H** highlights the word at the caret, or the selection, as `SetTextHighlights` does; on a highlight it takes it off. Highlighted words are drawn in their colour, and a colour row under the field sets the colour of the highlight at the caret, or of all of them when the caret stands in none: Default, Good, Bad, Gray, Story or any value `SetTextHighlightColors` takes. Apply keeps text and highlights together, so a highlight follows a word you change. The game highlights the first whole word that matches, after the highlight before it; the status line says when that is not the word you marked. Text whose highlights the editor can't map (two highlight lines, a colour line after the words, a word not in the text as written) names the reason on Ctrl+H; edit those in the Advanced view.
+
+Every row Save changes gets a line in its notes cell: `edited ingame - for review - changes: <list>` (`new row` for an added one), so you can find and review the edits later. Changed highlights add `highlights`. A text edit on a row with highlights you did not change adds `check highlights`: highlights match words, so they stop working when those words change.
 
 ## Limits
 
