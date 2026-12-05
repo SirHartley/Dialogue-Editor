@@ -55,7 +55,7 @@ final class Trace {
     }
 
     // Rules.getBestMatching adds up the scores of a row's condition lines
-    private static int score(String conditions) {
+    static int score(String conditions) {
         int score = 0;
         for (String line : lines(conditions)) {
             ExpressionAPI condition = LiveRules.condition(line);

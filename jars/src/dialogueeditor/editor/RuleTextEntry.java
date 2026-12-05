@@ -61,10 +61,10 @@ final class RuleTextEntry extends Entry {
         if (("\n" + value + "\n").contains(RowEdits.VARIANT_SEPARATOR)) throw error("A line with only OR splits the text, edit one variant at a time");
         if (value.isEmpty() && count > 1) throw error("An empty text removes the variant, do that in the file");
         String old = raw;
-        stage(source, "text", cell -> RowEdits.replaceVariant(cell, index, old, value), count > 1 ? "text variant " + (index + 1) : "text", true);
+        List<String> live = rule == null || rule.getText().size() != count ? null : rule.getText();
+        stage(source, "text", cell -> RowEdits.replaceVariant(cell, index, old, value), count > 1 ? "text variant " + (index + 1) : "text", true, live != null && live());
         raw = value;
-        List<String> live = rule == null ? null : rule.getText();
-        if (live == null || live.size() != count) return "Saved on Save, the running game keeps its text until a restart";
+        if (live == null) return "The running game gets the text with Save";
         live.set(index, value);
         return null;
     }

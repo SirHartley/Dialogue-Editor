@@ -1,5 +1,6 @@
 package dialogueeditor.editor;
 
+import dialogueeditor.rules.RowChecks;
 import dialogueeditor.rules.RowEdits;
 import dialogueeditor.rules.RuleFiles;
 import dialogueeditor.rules.RulesCsv;
@@ -18,7 +19,8 @@ import java.util.function.UnaryOperator;
 // staged cell changes, written to the files on save; kept until saved so closing the editor loses nothing
 public final class PendingEdits {
 
-    public record Edit(RuleFiles.RuleFile file, String rowId, String column, UnaryOperator<String> change, String note, boolean text) {
+    // live: the running game already has the change, so Save need not load the file again
+    public record Edit(RuleFiles.RuleFile file, String rowId, String column, UnaryOperator<String> change, String note, boolean text, boolean live) {
 
     }
 
@@ -27,10 +29,53 @@ public final class PendingEdits {
 
     }
 
+    // a row no file holds yet; behind is the id of the row it goes after, null for the end of the file. the cells change until Save
+    public static final class Added {
+
+        private final RuleFiles.RuleFile file;
+        private final String behind;
+        private final List<String> header;
+        private final Map<String, String> cells;
+
+        public Added(RuleFiles.RuleFile file, String behind, List<String> header, Map<String, String> cells) {
+            this.file = file;
+            this.behind = behind;
+            this.header = header;
+            this.cells = cells;
+        }
+
+        public RuleFiles.RuleFile file() {
+            return file;
+        }
+
+        public String behind() {
+            return behind;
+        }
+
+        public List<String> header() {
+            return header;
+        }
+
+        public Map<String, String> cells() {
+            return cells;
+        }
+
+        public String cell(String column) {
+            return cells.getOrDefault(column, "");
+        }
+    }
+
+    // a file the last save wrote that the running game has to load again; problem names the row that would stop it loading, null when none does
+    public record Written(RuleFiles.RuleFile file, String problem) {
+
+    }
+
     private static final List<Edit> edits = new ArrayList<>();
     private static final List<Copy> copies = new ArrayList<>();
-    // target path and row id of every copy made since the game started, with the mod the row came from
-    private static final Map<String, String> copied = new HashMap<>();
+    private static final List<Added> added = new ArrayList<>();
+    private static final List<Written> written = new ArrayList<>();
+    // target path and row id of every copy made since the game started, with the mod the row came from and the rules path
+    private static final Map<String, String[]> copied = new HashMap<>();
 
     private PendingEdits() {
     }
@@ -50,7 +95,28 @@ public final class PendingEdits {
 
     public static void add(Copy copy) {
         copies.add(copy);
-        copied.put(key(copy.target(), copy.origin().rowId()), copy.origin().file().modName());
+        copied.put(key(copy.target(), copy.origin().rowId()), new String[]{copy.origin().file().modName(), copy.target().relative()});
+    }
+
+    public static void add(Added row) {
+        added.add(row);
+    }
+
+    public static void remove(Added row) {
+        added.remove(row);
+    }
+
+    public static List<Added> added() {
+        return new ArrayList<>(added);
+    }
+
+    public static List<Written> written() {
+        return new ArrayList<>(written);
+    }
+
+    // the game read the path again, so the copies in it are loaded now
+    public static void loaded(String relative) {
+        copied.values().removeIf(copy -> copy[1].equals(relative));
     }
 
     // the row in its new file while a copy of the looked up row waits for Save
@@ -64,7 +130,8 @@ public final class PendingEdits {
 
     // the mod a row was copied from this session, null for any other row
     public static String copiedFrom(RuleFiles.Source source) {
-        return copied.get(key(source.file(), source.rowId()));
+        String[] copy = copied.get(key(source.file(), source.rowId()));
+        return copy == null ? null : copy[0];
     }
 
     private static String key(RuleFiles.RuleFile file, String rowId) {
@@ -72,18 +139,21 @@ public final class PendingEdits {
     }
 
     public static int size() {
-        return edits.size() + copies.size();
+        return edits.size() + copies.size() + added.size();
     }
 
     public static void clear() {
         edits.clear();
         copies.clear();
+        added.clear();
     }
 
     // one line per file; a file that fails keeps its edits and the others still save
     public static List<String> save() {
+        written.clear();
         Map<Path, RuleFiles.RuleFile> files = new LinkedHashMap<>();
         for (Copy copy : copies) files.putIfAbsent(copy.target().path(), copy.target());
+        for (Added row : added) files.putIfAbsent(row.file().path(), row.file());
         for (Edit edit : edits) files.putIfAbsent(edit.file().path(), edit.file());
         List<String> report = new ArrayList<>();
         for (RuleFiles.RuleFile file : files.values()) {
@@ -91,16 +161,26 @@ public final class PendingEdits {
             for (Copy copy : copies) {
                 if (copy.target().path().equals(file.path())) rows.add(copy);
             }
+            List<Added> news = new ArrayList<>();
+            for (Added row : added) {
+                if (row.file().path().equals(file.path())) news.add(row);
+            }
             List<Edit> group = new ArrayList<>();
+            boolean reload = !news.isEmpty() || !rows.isEmpty();
             for (Edit edit : edits) {
-                if (edit.file().path().equals(file.path())) group.add(edit);
+                if (!edit.file().path().equals(file.path())) continue;
+                group.add(edit);
+                reload |= !edit.live();
             }
             try {
                 if (ModLocks.locked(file.modId())) throw new RowEdits.EditException("locked in the Mods tab");
-                int count = save(file, rows, group);
+                String[] problem = new String[1];
+                int count = save(file, rows, news, group, reload ? problem : null);
                 copies.removeAll(rows);
+                added.removeAll(news);
                 edits.removeAll(group);
                 report.add("Saved " + count + (count == 1 ? " row to " : " rows to ") + file.label());
+                if (reload) written.add(new Written(file, problem[0]));
             } catch (IOException | RuntimeException ex) {
                 report.add("Not saved, " + file.label() + ": " + ex.getMessage());
             }
@@ -108,15 +188,33 @@ public final class PendingEdits {
         return report;
     }
 
-    private static int save(RuleFiles.RuleFile file, List<Copy> rows, List<Edit> group) throws IOException {
+    // problem, when given, takes the first row of the written file the game's loader would stop on
+    private static int save(RuleFiles.RuleFile file, List<Copy> rows, List<Added> news, List<Edit> group, String[] problem) throws IOException {
         byte[] bytes;
         if (RuleFiles.exists(file)) bytes = RuleFiles.read(file.path());
-        else if (rows.isEmpty()) throw new RowEdits.EditException("the file is gone");
-        else bytes = RulesCsv.blank(rows.get(0).origin().header());
+        else if (!rows.isEmpty()) bytes = RulesCsv.blank(rows.get(0).origin().header());
+        else if (!news.isEmpty()) bytes = RulesCsv.blank(news.get(0).header());
+        else throw new RowEdits.EditException("the file is gone");
         RulesCsv csv = RulesCsv.parse(bytes);
+        Set<String> fresh = new HashSet<>();
         for (Copy copy : rows) {
             if (csv.row(copy.origin().rowId()) != null) throw new RowEdits.EditException("row " + copy.origin().rowId() + " is already in the file");
             csv = RulesCsv.parse(csv.append(copy.cells()));
+            fresh.add(copy.origin().rowId());
+        }
+        // rows added behind the same row keep the order they were made in
+        Map<String, String> last = new HashMap<>();
+        for (Added row : news) {
+            String id = row.cell("id").trim();
+            if (id.isEmpty()) throw new RowEdits.EditException("a new row has no id");
+            if (csv.row(id) != null) throw new RowEdits.EditException("row " + id + " is already in the file");
+            Map<String, String> cells = new HashMap<>(row.cells());
+            if (csv.column("notes") >= 0) cells.put("notes", RowEdits.addReview(cells.getOrDefault("notes", ""), List.of("new row"), ""));
+            else cells.put("script", RowEdits.addReview(cells.getOrDefault("script", ""), List.of("new row"), "# "));
+            RulesCsv.Row behind = row.behind() == null ? null : csv.row(last.getOrDefault(row.behind(), row.behind()));
+            csv = RulesCsv.parse(csv.insert(behind, cells));
+            if (row.behind() != null) last.put(row.behind(), id);
+            fresh.add(id);
         }
         Map<RulesCsv.Row, Map<Integer, String>> cells = new LinkedHashMap<>();
         Map<RulesCsv.Row, List<String>> notes = new LinkedHashMap<>();
@@ -141,10 +239,36 @@ public final class PendingEdits {
             if (notesColumn >= 0) changed.put(notesColumn, RowEdits.addReview(value(row, changed, notesColumn), items, ""));
             else changed.put(scriptColumn, RowEdits.addReview(value(row, changed, scriptColumn), items, "# "));
         }
-        RuleFiles.write(file, csv.write(cells));
+        if (problem != null) problem[0] = loadProblem(csv, cells, fresh);
+        RuleFiles.write(file, cells.isEmpty() ? csv.bytes() : csv.write(cells));
         Set<RulesCsv.Row> touched = new HashSet<>(cells.keySet());
-        for (Copy copy : rows) touched.add(csv.row(copy.origin().rowId()));
+        for (String id : fresh) touched.add(csv.row(id));
         return touched.size();
+    }
+
+    // the first row the game's loader would stop on, with the reason. a row this save changed or added stops the save; any other row only stops the file being loaded again
+    private static String loadProblem(RulesCsv csv, Map<RulesCsv.Row, Map<Integer, String>> cells, Set<String> fresh) {
+        int id = column(csv, "id");
+        int conditions = column(csv, "conditions");
+        int script = column(csv, "script");
+        int options = column(csv, "options");
+        Map<String, RulesCsv.Row> seen = new HashMap<>();
+        for (RulesCsv.Row row : csv.rows()) {
+            if (row.comment()) continue;
+            Map<Integer, String> changed = cells.getOrDefault(row, Map.of());
+            String rowId = value(row, changed, id);
+            if (rowId.isEmpty()) continue;
+            RulesCsv.Row first = seen.putIfAbsent(rowId, row);
+            boolean ours = cells.containsKey(row) || fresh.contains(rowId) || first != null && cells.containsKey(first);
+            String problem = first != null ? "is in the file twice" : RowChecks.row(value(row, changed, conditions), value(row, changed, script), value(row, changed, options));
+            if (problem == null) problem = LiveRules.unknownCommand("Conditions", value(row, changed, conditions));
+            if (problem == null) problem = LiveRules.unknownCommand("Script", value(row, changed, script));
+            if (problem == null) continue;
+            problem = "row " + rowId + (first != null ? " " : ": ") + problem;
+            if (ours) throw new RowEdits.EditException(problem);
+            return problem;
+        }
+        return null;
     }
 
     private static int column(RulesCsv csv, String name) {

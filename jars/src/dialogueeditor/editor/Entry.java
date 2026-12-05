@@ -4,6 +4,7 @@ import com.fs.starfarer.api.campaign.InteractionDialogAPI;
 import com.fs.starfarer.api.campaign.rules.RuleAPI;
 import dialogueeditor.rules.RowEdits;
 import dialogueeditor.rules.RuleFiles;
+import dialogueeditor.tracking.DialogueTracker;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -56,7 +57,7 @@ abstract class Entry {
             state.append(SEP).append("also in ").append(String.join(", ", mods)).append(", not loaded");
         }
         RuleAPI rule = rule();
-        if (rule != null && !source.matches(rule.getTrigger(), rule.getText())) state.append(SEP).append("file changed since the game loaded it");
+        if (rule != null && !DialogueTracker.stale(rule) && !source.matches(rule.getTrigger(), rule.getText())) state.append(SEP).append("file changed since the game loaded it");
         return state.toString();
     }
 
@@ -77,9 +78,19 @@ abstract class Entry {
     }
 
     // runs the change on the cell as loaded first, so a mismatch shows now and not on save
-    protected static void stage(RuleFiles.Source source, String column, UnaryOperator<String> change, String note, boolean text) {
+    protected void stage(RuleFiles.Source source, String column, UnaryOperator<String> change, String note, boolean text) {
+        stage(source, column, change, note, text, live());
+    }
+
+    static void stage(RuleFiles.Source source, String column, UnaryOperator<String> change, String note, boolean text, boolean live) {
         source.cell(column, change.apply(source.cell(column)));
-        PendingEdits.add(new PendingEdits.Edit(source.file(), source.rowId(), column, change, note, text));
+        PendingEdits.add(new PendingEdits.Edit(source.file(), source.rowId(), column, change, note, text, live));
+    }
+
+    // the edit reaches the rule the game runs; not after the game read its rules again, and not for a row no rule in memory came from
+    boolean live() {
+        RuleAPI rule = rule();
+        return rule != null && !DialogueTracker.stale(rule);
     }
 
     protected static String trimEnd(String text) {

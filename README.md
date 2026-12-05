@@ -1,20 +1,24 @@
 # Dialogue.Editor
 
-A tool for mod authors. Edit dialogue text and options in game, see the change at once, and write it back into your mod's `rules.csv`.
+A tool for mod authors. Edit dialogue text and options in game, see the change at once, and write it back into your mod's `rules.csv`. The Advanced view edits whole rules rows, adds new ones and loads them into the running game.
 
 Press **Ctrl+E** in any interaction dialog. An editor opens over the side panel with the paragraphs and options of the current step, the text since the last option click. Pick one, change the text, press **Apply**. **Save** writes all applied edits into the rules files.
 
 Each entry names the mod it comes from, and the strip under the text field shows its row id, rules file and line. Mods can ship several rules files and override each other's rows: the editor follows the game's load order, so it shows the copy the game loaded and says when another mod or the game holds a copy that did not load. Vanilla rows are listed with file and line.
 
-**Vanilla rows can be edited too.** Save then changes the game's own `rules.csv` of this installation, nothing you can ship. The editor says so once, the first time it lists a vanilla row. Under **Tools**, the **Mods** tab lists the game and every enabled mod with a rules file: untick one to lock it against edits. A locked row gets **Copy to my mod** instead of Apply. It copies the whole row into the mod you marked with **Go here**, where it overrides the original after a restart, and refuses when that mod loads too late for the copy to win.
+**Vanilla rows can be edited too.** Save then changes the game's own `rules.csv` of this installation, nothing you can ship. The editor says so once, the first time it lists a vanilla row. Under **Tools**, the **Mods** tab lists the game and every enabled mod with a rules file: untick one to lock it against edits. A locked row gets **Copy to my mod** instead of Apply. It copies the whole row into the mod you marked with **Go here**, where it overrides the original after Save, and refuses when that mod loads too late for the copy to win.
 
 Under **Tools**, the **Trace** tab lists every rule the current step fired, in order, with its trigger, mod and score, also rules that showed no text. Hover a row to see the rows on the same trigger that did not fire: a lower score, or the first condition that fails. Conditions are checked against the memory as it is now, and conditions that run a command are not checked. **Open** shows the selected row in the Edit view.
 
 The **Memory** tab lists the keys of one memory of the dialog (local, entity, market, faction, global, player) with value and expiry. Type to filter. Select a key to change its value with **Set** or remove it with **Unset**; a full `$name` that is not set yet gets a row of its own. Back keeps what you set here, so a step can be run again with it. Outside local memory a set value is saved with the game like any other key.
 
-The **Find** tab searches every loaded row for the typed text: text, options, script, conditions, trigger and id. **Open** shows the selected row's text in the Edit view, also when it is not on screen; such an edit is written on Save and shows in the game after a restart.
+The **Find** tab searches every loaded row for the typed text: text, options, script, conditions, trigger and id. **Open** shows the selected row's text in the Edit view, also when it is not on screen; such an edit shows in the game after Save.
 
 The **Trigger** tab fires a trigger by hand. Type its name or pick one from the list: the triggers this step fired, the ones its options fire, and triggers with the same first words. The strip says how many rows the trigger has and which one would win now, or how many would fire with **All**. **Fire** runs it like a `FireBest` or `FireAll` script line; Back undoes what it changed in memory.
+
+**Advanced** widens the editor over the dialog text. The left side lists every row the current step fired, the right side shows the selected row as a form: id, trigger, conditions, script, text with its `OR` variants, and one line per option (order, id, label). Type in the empty last option line to add an option, empty an option's id to remove it. **Apply** checks the row first and names in red what would stop the game loading it: `=` in conditions, `==` in a script, a command the game does not have, an option id that starts with `$`, a colon in a label, an id the file already has. **New row** adds an empty row after the selected one, **Duplicate** a copy with a free id, and an option no row answers gets a marker with **Add row**, which makes the `DialogOptionSelected` row for it. A row that is not saved yet reads "new" in the list and can be dropped with **Remove**. Rows of a locked mod are read only and offer Copy to my mod, and new rows then go to the mod marked Go here.
+
+**Save** writes the files and has the game read the changed rules files again, so new conditions, scripts and rows work at once: click an option, or use Back to run the step again. Reading the game's `rules.csv` takes about two seconds.
 
 **Back** returns the dialog to the step before the last option click and runs it again, with its text, options and rules memory, so you can edit text from earlier in the conversation. The history lasts until the dialog closes.
 
@@ -45,16 +49,17 @@ Safe to add or remove during a campaign. Supports Version Checker.
 
 **Ctrl+Enter** applies the text.
 
-Every row Save changes gets a line in its notes cell: `edited ingame - for review - changes: <list>`, so you can find and review the edits later. A text edit on a row with text highlights adds `check highlights`: highlights match words, so they stop working when those words change.
+Every row Save changes gets a line in its notes cell: `edited ingame - for review - changes: <list>` (`new row` for an added one), so you can find and review the edits later. A text edit on a row with text highlights adds `check highlights`: highlights match words, so they stop working when those words change.
 
 ## Limits
 
 - Text added by code (hub missions, bar events, fleet encounters, descriptions) is not listed.
 - Copy to my mod creates a missing rules file in the target mod, but not a missing folder.
-- A rules file you change outside the game while it runs no longer matches what the game loaded. The entry says so, and its text can only be edited again after a restart.
+- A rules file you change outside the game while it runs no longer matches what the game loaded. The entry says so, and its text can only be edited again after the game read the file again: a Save that loads that file, or a restart.
+- Save does not load a file again when a row the editor did not change would stop the game loading it. The status line names the row; the game keeps the rules it has.
+- The Advanced view lists the rows the current step fired and the rows added there. Other rows are reached with Find, which opens their text.
 - Option labels in the Options cell can't hold a colon; use `SetOptionText` for those.
 - Save checks that the file still holds the text you started from, and that the new file reads back with every other row unchanged. If not, nothing is written for that file.
-- A colour line you add or remove shows at once, but the loaded rule keeps its old script until the game restarts.
 - Back restores rules memory and the active person only. What a script did besides that (cargo, credits, fleets, reputation, the side panel picture) stays. It goes back at most 50 steps, and only while the options are the ones the last click on a rules option showed, so not inside paged option lists or bar events. In a fleet's comm link the first reply is the earliest step; Back does not return to the greeting.
 - Applied edits wait for Save until the game closes, also when you close the editor or the dialog.
 - Opening the editor, and every option click while it is open, reads the rules files of the enabled mods again. The game's own files are read once.

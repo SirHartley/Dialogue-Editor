@@ -128,6 +128,17 @@ public final class RulesCsvChecks {
         editFails(() -> RowEdits.replaceOptionText(cell, "opt1", "Go there", "a:b"), "colon rejected");
         editFails(() -> RowEdits.replaceOptionText(cell, "opt1", "Go there", "a\nb"), "newline rejected");
         editFails(() -> RowEdits.replaceOptionText(cell, "opt1", "Nope", "x"), "stale label rejected");
+
+        List<RowEdits.OptionRow> rows = RowEdits.optionRows(cell);
+        require(rows.size() == 3 && rows.get(0).id().equals("opt1") && rows.get(0).order().isEmpty() && rows.get(0).text().equals("Go there"), "option row without order");
+        require("#hidden:x".equals(rows.get(1).raw()) && rows.get(2).order().equals("10") && rows.get(2).id().equals("opt2") && rows.get(2).text().equals("Stay"), "comment line kept, ordered row");
+        require(RowEdits.optionsCell(rows).equals("opt1:Go there\n10:opt2:Stay\n#hidden:x"), "cell from rows, kept lines last");
+        List<RowEdits.OptionRow> edited = new ArrayList<>(List.of(new RowEdits.OptionRow("", "a", "Go", null), new RowEdits.OptionRow("", "", "", null), new RowEdits.OptionRow("2", "b", "Stay: here", null)));
+        require(RowEdits.optionsCell(edited).equals("a:Go\n2:b:Stay: here"), "a row without id and label is left out");
+        require(RowEdits.optionRows("1:b:Stay: here").get(0).text().equals("Stay: here") && RowEdits.optionRows("lone").get(0).id().equals("lone"), "rows the loader refuses keep their text");
+        require(RowEdits.optionRows("").isEmpty() && RowEdits.optionRows(" \n").isEmpty() && RowEdits.optionsCell(List.of()).isEmpty(), "empty options cell");
+        require(RowEdits.replaceCell("$a == 1\r\n", "$a == 1\n", "$a == 2", "conditions").equals("$a == 2"), "whole cell replaced");
+        editFails(() -> RowEdits.replaceCell("$a == 3", "$a == 1", "$a == 2", "conditions"), "stale cell rejected");
     }
 
     private static void checkScript() {
@@ -261,6 +272,22 @@ public final class RulesCsvChecks {
             checks++;
         }
 
+        RulesCsv three = RulesCsv.parse(bytes(HEADER + "a1,X,,,\"one\ntwo\",,\n\n#note,,\na2,X,,,two,,\na3,X,,,three,,"));
+        byte[] behind = three.insert(three.row("a1"), Map.of("id", "n1", "trigger", "DialogOptionSelected", "conditions", "$option == a"));
+        require(string(behind).equals(HEADER + "a1,X,,,\"one\ntwo\",,\n\"n1\",\"DialogOptionSelected\",\"$option == a\",,,,\n\n#note,,\na2,X,,,two,,\na3,X,,,three,,"), "row added behind a row with a cell of two lines");
+        RulesCsv read = RulesCsv.parse(behind);
+        require(read.rows().size() == 5 && read.line(read.row("n1")) == 4 && read.row("a2").value(4).equals("two"), "row added in the middle reads back");
+        require(string(three.insert(three.row("a3"), Map.of("id", "n2"))).endsWith("a3,X,,,three,,\n\"n2\",,,,,,\n"), "row added behind the last row without a line break");
+        require(string(three.insert(null, Map.of("id", "n2"))).equals(string(three.append(Map.of("id", "n2")))), "no row to add behind means the end");
+        RulesCsv crlfRows = RulesCsv.parse(bytes((HEADER + "a1,X,,,one,,\na2,X,,,two,,\n").replace("\n", "\r\n")));
+        require(string(crlfRows.insert(crlfRows.row("a1"), Map.of("id", "n1"))).equals((HEADER + "a1,X,,,one,,\n\"n1\",,,,,,\na2,X,,,two,,\n").replace("\n", "\r\n")), "crlf file, row in the middle");
+        try {
+            three.insert(crlfRows.row("a1"), Map.of("id", "n1"));
+            throw new AssertionError("a row of another file must fail");
+        } catch (IllegalStateException expected) {
+            checks++;
+        }
+
         RuleFiles.RuleFile game = new RuleFiles.RuleFile(Path.of("data/campaign/rules.csv"), "Vanilla", "data/campaign/rules.csv", true, false, null, Integer.MAX_VALUE);
         RuleFiles.RuleFile first = new RuleFiles.RuleFile(Path.of("a/rules.csv"), "A", "data/campaign/rules.csv", false, false, "a", 0);
         RuleFiles.RuleFile second = new RuleFiles.RuleFile(Path.of("b/rules.csv"), "B", "data/campaign/rules.csv", false, false, "b", 1);
@@ -295,6 +322,11 @@ public final class RulesCsvChecks {
         bad(RowChecks.options("a:Go\n \nb:Stay"), "Option 2: needs an id", "option line of only spaces");
         bad(RowChecks.options("just text"), "Option 1: needs an id", "option without a colon");
         require(RowChecks.options("") == null && RowChecks.lines("Script", "", true) == null, "empty cells have no problem");
+
+        List<RowChecks.Call> calls = RowChecks.commands("$option == a\n\n#Note x\n!Cmd \"a b\" score:5\nOther $x 1\n!$b\n$n >= -2\nunset $a\nBroken \"open");
+        require(calls.size() == 3 && calls.get(0).equals(new RowChecks.Call(4, "Cmd")) && calls.get(1).equals(new RowChecks.Call(5, "Other"))
+                && calls.get(2).equals(new RowChecks.Call(8, "unset")), "commands of a cell with their lines");
+        require(RowChecks.commands("").isEmpty() && RowChecks.commands("$a = Cmd").isEmpty(), "no command in an assignment");
     }
 
     private static void bad(String problem, String start, String message) {

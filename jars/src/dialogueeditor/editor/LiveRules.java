@@ -8,10 +8,15 @@ import com.fs.starfarer.api.campaign.rules.MemoryAPI;
 import com.fs.starfarer.api.campaign.rules.RuleAPI;
 import com.fs.starfarer.api.ui.LabelAPI;
 import com.fs.starfarer.api.util.Misc;
+import dialogueeditor.rules.RowChecks;
 import dialogueeditor.tracking.DialogueTracker;
+import org.json.JSONArray;
+import org.json.JSONException;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -24,6 +29,7 @@ final class LiveRules {
     private static final MethodType SCORE = MethodType.methodType(int.class);
 
     private static Class<?> expressionType;
+    private static final Map<String, Boolean> commands = new HashMap<>();
 
     private LiveRules() {
     }
@@ -81,6 +87,38 @@ final class LiveRules {
         } catch (Throwable ex) {
             return true;
         }
+    }
+
+    // the first line of a conditions or script cell that runs a command the game has no class for, as a sentence; null when it knows them all
+    static String unknownCommand(String name, String cell) {
+        for (RowChecks.Call call : RowChecks.commands(cell)) {
+            if (!knownCommand(call.name())) return name + " line " + call.line() + ": " + call.name() + " is not a command.";
+        }
+        return null;
+    }
+
+    // the engine's own lookup: the name in each package of ruleCommandPackages, loaded by the parent of the script class loader
+    static boolean knownCommand(String name) {
+        return commands.computeIfAbsent(name, key -> {
+            List<String> packages = new ArrayList<>();
+            try {
+                JSONArray listed = Global.getSettings().getJSONArray("ruleCommandPackages");
+                for (int i = 0; i < listed.length(); i++) packages.add(listed.getString(i));
+            } catch (JSONException ex) {
+                packages.add("com.fs.starfarer.api.impl.campaign.rulecmd");
+            }
+            ClassLoader scripts = Global.getSettings().getScriptClassLoader();
+            ClassLoader loader = scripts.getParent() == null ? scripts : scripts.getParent();
+            for (String pack : packages) {
+                try {
+                    loader.loadClass(pack + "." + key);
+                    return true;
+                } catch (ClassNotFoundException | RuntimeException | LinkageError ex) {
+                    // not in this package
+                }
+            }
+            return false;
+        });
     }
 
     // Rules.getBestMatching and getAllMatching pass a condition on Boolean true or a String that reads true

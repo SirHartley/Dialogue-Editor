@@ -90,6 +90,10 @@ public class MultilineTextField implements CustomUIPanelPlugin {
     private int typingShown = -1;
     private boolean oneLine;
     private Runnable onEnter;
+    private Runnable onFocus;
+    private float padY = PAD;
+    private boolean locked;
+    private boolean tabStop;
     private Run hint;
 
     private boolean listOpen;
@@ -160,6 +164,26 @@ public class MultilineTextField implements CustomUIPanelPlugin {
     void oneLine(Runnable onEnter) {
         oneLine = true;
         this.onEnter = onEnter;
+    }
+
+    // a low box: 2 px over and under the line in place of 5, and no scroll bar
+    void compact() {
+        padY = 2f;
+    }
+
+    // the text can be read, selected and copied, not changed; it is drawn gray
+    void lock() {
+        locked = true;
+    }
+
+    // tab moves the focus to the next field of the focus group that is a tab stop too, shift+tab to the one before
+    void tabStop() {
+        tabStop = true;
+    }
+
+    // runs when a click or tab gives the field the focus
+    void onFocus(Runnable onFocus) {
+        this.onFocus = onFocus;
     }
 
     // gray text shown while the field is empty
@@ -260,7 +284,7 @@ public class MultilineTextField implements CustomUIPanelPlugin {
         focus();
         float x = event.getX(), y = event.getY();
 
-        if (maxScroll() > 0f && x >= barX() - BAR_GAP / 2f) {
+        if (maxScroll() > 0f && padY >= PAD && x >= barX() - BAR_GAP / 2f) {
             float top = thumbTop();
             if (y <= top && y >= top - thumbHeight()) {
                 draggingThumb = true;
@@ -294,6 +318,7 @@ public class MultilineTextField implements CustomUIPanelPlugin {
         for (MultilineTextField other : focusGroup) other.focused = false;
         focused = true;
         Global.getSoundPlayer().playUISound("ui_typer_buzz", 1f, 1f);
+        if (onFocus != null) onFocus.run();
     }
 
     private void dragThumb(float y) {
@@ -357,6 +382,15 @@ public class MultilineTextField implements CustomUIPanelPlugin {
                 anchor = cursor;
             }
             case Keyboard.KEY_TAB -> {
+                int size = focusGroup.size();
+                int at = focusGroup.indexOf(this);
+                for (int i = 1; tabStop && i < size; i++) {
+                    MultilineTextField next = focusGroup.get((at + (shift ? size - i : i)) % size);
+                    if (!next.tabStop) continue;
+                    anchor = cursor;
+                    next.focus();
+                    break;
+                }
             }
             case Keyboard.KEY_RETURN, Keyboard.KEY_NUMPADENTER -> {
                 if (!oneLine) insert("\n");
@@ -522,6 +556,10 @@ public class MultilineTextField implements CustomUIPanelPlugin {
 
     // every edit comes through here. typing a word only remembers its first letter for undo
     private void replace(int from, int to, String s, boolean wordChar) {
+        if (locked) {
+            buzz();
+            return;
+        }
         from = Math.max(0, from);
         to = Math.min(text.length(), to);
         int room = MAX_CHARS - text.length() + Math.max(0, to - from);
@@ -550,7 +588,7 @@ public class MultilineTextField implements CustomUIPanelPlugin {
     }
 
     private void restore(Deque<Snapshot> from, Deque<Snapshot> to) {
-        if (from.isEmpty()) {
+        if (from.isEmpty() || locked) {
             buzz();
             return;
         }
@@ -771,15 +809,15 @@ public class MultilineTextField implements CustomUIPanelPlugin {
     }
 
     private float textTop() {
-        return position.getY() + position.getHeight() - PAD;
+        return position.getY() + position.getHeight() - padY;
     }
 
     private float textWidth() {
-        return position.getWidth() - 2f * PAD - BAR_GAP - BAR_WIDTH;
+        return position.getWidth() - 2f * PAD - (padY < PAD ? 0f : BAR_GAP + BAR_WIDTH);
     }
 
     private float viewHeight() {
-        return position.getHeight() - 2f * PAD;
+        return position.getHeight() - 2f * padY;
     }
 
     private float barX() {
@@ -814,7 +852,7 @@ public class MultilineTextField implements CustomUIPanelPlugin {
         float h = position.getHeight();
         drawBorder(x, y, w, h, focused ? Misc.getBasePlayerColor() : Misc.getDarkPlayerColor(), alphaMult);
 
-        boolean parentClip = pushScissor(x, y + PAD, w, viewHeight());
+        boolean parentClip = pushScissor(x, y + padY, w, viewHeight());
 
         int first = Math.max(0, (int) (scroll / lineHeight));
         int last = Math.min(lines.size() - 1, (int) ((scroll + viewHeight()) / lineHeight));
@@ -838,8 +876,8 @@ public class MultilineTextField implements CustomUIPanelPlugin {
 
         popScissor(parentClip);
 
-        if (maxScroll() > 0f) {
-            drawQuad(barX(), y + PAD, BAR_WIDTH, viewHeight(), Misc.getDarkPlayerColor(), alphaMult);
+        if (maxScroll() > 0f && padY >= PAD) {
+            drawQuad(barX(), y + padY, BAR_WIDTH, viewHeight(), Misc.getDarkPlayerColor(), alphaMult);
             drawQuad(barX(), thumbTop() - thumbHeight(), BAR_WIDTH, thumbHeight(), Misc.getBasePlayerColor(), alphaMult);
         }
 
@@ -989,7 +1027,7 @@ public class MultilineTextField implements CustomUIPanelPlugin {
     private void tones(float alphaMult) {
         if (alphaMult == toneAlpha) return;
         toneAlpha = alphaMult;
-        tones[TEXT] = withAlpha(Misc.getTextColor(), alphaMult);
+        tones[TEXT] = withAlpha(locked ? Misc.getGrayColor() : Misc.getTextColor(), alphaMult);
         tones[KNOWN] = withAlpha(Misc.getBasePlayerColor(), alphaMult);
         tones[UNKNOWN] = withAlpha(Misc.getNegativeHighlightColor(), alphaMult);
         tones[GRAY] = withAlpha(Misc.getGrayColor(), alphaMult);

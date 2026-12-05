@@ -7,8 +7,11 @@ import com.fs.starfarer.api.util.Misc;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Set;
 
 public final class DialogueTracker {
 
@@ -18,6 +21,7 @@ public final class DialogueTracker {
     private static final ArrayDeque<RuleAPI> rules = new ArrayDeque<>();
     private static final ArrayDeque<Shown> shown = new ArrayDeque<>();
     private static final List<RuleAPI> fired = new ArrayList<>();
+    private static final Set<RuleAPI> stale = Collections.newSetFromMap(new IdentityHashMap<>());
     private static RuleAPI lastRule;
     private static String lastText;
 
@@ -77,6 +81,7 @@ public final class DialogueTracker {
         rules.clear();
         shown.clear();
         fired.clear();
+        stale.clear();
         lastRule = null;
         lastText = null;
     }
@@ -126,6 +131,20 @@ public final class DialogueTracker {
             if (entry.panel == panel) result.add(entry);
         }
         return result;
+    }
+
+    // the game read its rules again: the rules held here are no longer the ones it fires
+    public static void reloaded() {
+        stale.clear();
+        stale.addAll(rules);
+        stale.addAll(fired);
+        for (Shown entry : shown) {
+            if (entry.rule != null) stale.add(entry.rule);
+        }
+    }
+
+    public static boolean stale(RuleAPI rule) {
+        return stale.contains(rule);
     }
 
     // oldest first
