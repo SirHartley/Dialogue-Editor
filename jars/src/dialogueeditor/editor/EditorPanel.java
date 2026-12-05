@@ -223,7 +223,7 @@ public final class EditorPanel {
         for (String error : errors) log.warn(error);
         if (!errors.isEmpty()) setStatus(errors.get(0), Ui.neg());
         select(entries.isEmpty() ? -1 : 0);
-        advancedView.read(fired, stepChanged);
+        advancedView.read(fired, stepChanged, advanced);
         warnVanilla();
     }
 
@@ -912,6 +912,7 @@ public final class EditorPanel {
         if (advanced != advancedView) {
             advanced = advancedView;
             place();
+            if (advanced) this.advancedView.shown();
             if (advanced) this.advancedView.status();
             else setStatus("", Ui.gray());
             if (advanced) warnVanilla();

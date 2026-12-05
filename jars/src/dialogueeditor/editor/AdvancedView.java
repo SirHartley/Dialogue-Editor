@@ -94,6 +94,8 @@ final class AdvancedView {
     private Row picked;
     private TooltipMakerAPI list;
     private float offset;
+    private List<Trace.Fired> fired = List.of();
+    private boolean unread;
 
     private List<MultilineTextField> focusGroup = new ArrayList<>();
     private final Map<String, MultilineTextField> fields = new LinkedHashMap<>();
@@ -112,9 +114,22 @@ final class AdvancedView {
         this.editor = editor;
     }
 
-    // the step was read again: its rows in firing order, each once, then the rows saved from here, new rows behind the row they go after
-    void read(List<Trace.Fired> fired, boolean stepChanged) {
+    // the step was read again. the lean views only note it: the read looks rows up in the files and scans them for the options rows answer
+    void read(List<Trace.Fired> fired, boolean stepChanged, boolean visible) {
         if (stepChanged) kept.clear();
+        this.fired = fired;
+        unread = !visible;
+        if (visible) read();
+    }
+
+    // the view is shown after a lean one
+    void shown() {
+        if (unread) read();
+    }
+
+    // the rows of the step in firing order, each once, then the rows saved from here, new rows behind the row they go after
+    private void read() {
+        unread = false;
         String keep = picked == null ? null : picked.key();
         String keepId = picked == null ? null : picked.cell("id").trim();
         List<Row> read = new ArrayList<>();
@@ -156,6 +171,7 @@ final class AdvancedView {
 
     // rows that Save gives another id, and new rows, are not rows the step fired; they stay listed until the next step
     void saving() {
+        if (unread) read();
         for (Row row : rows) {
             String id = row.cell("id").trim();
             boolean renamed = row.source != null && !id.equals(row.source.rowId());
@@ -433,7 +449,7 @@ final class AdvancedView {
         }
         PendingEdits.Added row = new PendingEdits.Added(file, behind, new ArrayList<>(header), cells);
         PendingEdits.add(row);
-        read(editor.fired(), false);
+        read(editor.fired(), false, true);
         for (Row listed : rows) {
             if (listed.added == row) select(listed);
         }
@@ -445,7 +461,7 @@ final class AdvancedView {
     private void remove() {
         PendingEdits.remove(picked.added);
         picked = null;
-        read(editor.fired(), false);
+        read(editor.fired(), false, true);
         editor.status("Removed the new row.", Ui.gray());
     }
 
