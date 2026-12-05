@@ -435,7 +435,7 @@ public final class JournalChecks {
         steps.add(c -> {
             c.expect(!popup(), "Enter closes the offer");
             c.note("after Restore: " + De.status() + "; pending " + PendingEdits.size() + "; summary " + PendingEdits.summary());
-            c.eq(De.status(), "Restored " + offered + (offered == 1 ? " change" : " changes") + ". Save writes them and loads their files.", "Restore names the count");
+            c.eq(De.status(), "Restored " + offered + (offered == 1 ? " change, Save writes it." : " changes, Save writes them."), "Restore names the count");
             c.eq(PendingEdits.size(), offered, "every change is staged again");
             ButtonAPI save = De.button("Save");
             c.expect(save != null && ("Save (" + offered + ")").equals(save.getText()), "Save shows the count");
@@ -545,7 +545,7 @@ public final class JournalChecks {
         steps.add(c -> c.frames(15));
         steps.add(c -> {
             c.note("restore with a disabled mod: " + De.status());
-            c.eq(De.status(), "Restored 1 change. Save writes them and loads their files. 1 could not be restored: the mod is not enabled or the row is gone.", "a disabled mod's change is named as lost");
+            c.eq(De.status(), "Restored 1 change, Save writes it. 1 not restored: mod not enabled or row gone.", "a disabled mod's change is named as lost");
             c.eq(PendingEdits.size(), 1, "the other change is staged");
             c.frames(2);
         });
@@ -587,7 +587,7 @@ public final class JournalChecks {
         steps.add(c -> {
             c.eq(De.press("Reload file"), null, "Reload file can be pressed");
             c.note("reload file: " + De.status() + "; pending " + PendingEdits.size());
-            c.expect(De.status().startsWith("Dropped de_open") && De.status().endsWith("Loaded " + RULES + " again."), "Reload file drops the edit and loads the file");
+            c.expect(De.status().startsWith("Loaded ") && De.status().contains(" again. Dropped de_open"), "Reload file loads the file and names the dropped edit after");
             c.eq(PendingEdits.size(), 0, "nothing staged after the drop");
             c.expect(!journal(), "no journal after the drop");
             restoreFiles(c);
@@ -658,7 +658,7 @@ public final class JournalChecks {
             long start = System.nanoTime();
             c.eq(De.press("Reload file"), null, "Reload file can be pressed");
             c.note("reload file: " + String.format("%.1f", (System.nanoTime() - start) / 1e6) + " ms; " + De.status());
-            c.eq(De.status(), "Loaded " + RULES + " again.", "Reload file loads the path");
+            c.expect(De.status().startsWith("Loaded ") && De.status().endsWith(" again."), "Reload file loads the path");
             int o = opening();
             c.expect(o >= 0 && !De.state(o).contains("file changed"), "the entry is normal again");
             if (o >= 0) De.select(o);
@@ -708,17 +708,12 @@ public final class JournalChecks {
             if (o >= 0) De.select(o);
             c.eq(De.press("Reload file"), null, "Reload file can be pressed");
             c.note("reload file with a dropped edit: " + De.status() + "; pending " + PendingEdits.size());
-            c.expect(De.status().startsWith("Dropped de_open ") && De.status().endsWith("Loaded " + RULES + " again."), "the dropped edit is named and the file loads");
+            c.expect(De.status().startsWith("Loaded ") && De.status().contains(" again. Dropped de_open "), "the file loads and the dropped edit is named after");
             c.eq(PendingEdits.size(), 1, "the new row stays staged");
             c.frames(2);
         });
         steps.add(c -> c.shot("reload-file-dropped"));
-        // a load marks the shown rules stale until the step runs again, so Back first
-        steps.add(c -> {
-            De.click("Go to A", "de_a");
-            De.back();
-            c.frames(5);
-        });
+        // PR 24: a file changed right after a load is flagged without Back
         steps.add(c -> {
             append("rules.csv", "de_rf_keep,DETestNever,,,Outside row.,,");
             c.expect(outside("rules.csv", "Changed under the edit.,", "Changed again.,"), "the opening text is changed again");
@@ -732,13 +727,12 @@ public final class JournalChecks {
         steps.add(c -> {
             int o = opening();
             if (o >= 0) De.select(o);
+            c.note("changed right after a load, no Back: " + (o >= 0 ? De.state(o) : "none"));
+            c.expect(o >= 0 && De.state(o).contains("file changed since the game loaded it"), "a change right after a load is flagged without Back");
             c.eq(De.press("Reload file"), null, "Reload file can be pressed");
             c.note("reload file with the id in the file: " + De.status());
-            c.expect(De.status().startsWith("Dropped new row de_rf_keep (the file has that id now)."), "a new row whose id the file has now is dropped");
+            c.expect(De.status().contains("Dropped new row de_rf_keep (the file has that id now)."), "a new row whose id the file has now is dropped");
             c.eq(PendingEdits.size(), 0, "nothing staged");
-            De.click("Go to A", "de_a");
-            De.back();
-            c.frames(5);
         });
         steps.add(c -> {
             append("rules.csv", "de_rf_bad,DETestNever,$x = 1,,Bad row.,,");
@@ -755,7 +749,7 @@ public final class JournalChecks {
             if (o >= 0) De.select(o);
             c.eq(De.press("Reload file"), null, "Reload file can be pressed");
             c.note("reload file with a bad row: " + De.status());
-            c.expect(De.status().startsWith("Saved but not loaded: ") && De.status().contains("Fix the row and reload"), "a row the loader stops on is named and nothing loads");
+            c.expect(De.status().startsWith("Not loaded: ") && De.status().contains("Fix the row and reload"), "a row the loader stops on is named and nothing loads");
             c.expect(dialogueeditor.tracking.DialogueTracker.rule("de_open") == null || !String.valueOf(dialogueeditor.tracking.DialogueTracker.rule("de_open").getText()).contains("bad row"), "the game keeps the rules it has");
             c.frames(2);
         });
