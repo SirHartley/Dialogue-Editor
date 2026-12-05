@@ -157,6 +157,10 @@ public class MultilineTextField implements CustomUIPanelPlugin {
     }
 
     // start of the unknown name the caret is writing, -1 when there is none; it is not marked until the caret leaves
+    int caret() {
+        return focused ? cursor : -1;
+    }
+
     int typing() {
         if (!focused) return -1;
         for (Tokens.Span span : spans) {

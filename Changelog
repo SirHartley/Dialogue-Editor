@@ -16,6 +16,7 @@ Added - Mods tab under Tools: lock a mod or vanilla against edits
 Added - Copy to my mod: copies a locked row into your mod as an override
 Added - Token list: typing $ lists tokens and memory keys with their current values
 Added - Unknown $names are marked in the text and named with the closest match
+Added - Text checks: two spaces, a quote that is not closed, a very long paragraph
 Added - Ctrl+Enter applies, Ctrl+Space opens the token list
 Added - Trace tab under Tools: the rules a step fired, hover shows the rows that lost
 Added - Memory tab under Tools: the dialog's memory keys, set or unset them

@@ -1,6 +1,7 @@
 package dialogueeditor.tools;
 
 import dialogueeditor.rules.RowChecks;
+import dialogueeditor.rules.TextChecks;
 import dialogueeditor.rules.RowEdits;
 import dialogueeditor.rules.RowWords;
 import dialogueeditor.rules.RuleFiles;
@@ -41,6 +42,7 @@ public final class RulesCsvChecks {
         checkNames();
         checkRowChecks();
         checkWords();
+        checkText();
         for (String arg : args) checkFile(Path.of(arg));
         System.out.println("Rules csv: " + checks + " checks passed");
     }
@@ -329,6 +331,18 @@ public final class RulesCsvChecks {
         require(calls.size() == 3 && calls.get(0).equals(new RowChecks.Call(4, "Cmd")) && calls.get(1).equals(new RowChecks.Call(5, "Other"))
                 && calls.get(2).equals(new RowChecks.Call(8, "unset")), "commands of a cell with their lines");
         require(RowChecks.commands("").isEmpty() && RowChecks.commands("$a = Cmd").isEmpty(), "no command in an assignment");
+    }
+
+    private static void checkText() {
+        require(TextChecks.text("He nods. \"Yes,\" he says.\nOR\n\"No.\"", -1) == null, "closed quotes in each variant pass");
+        bad(TextChecks.text("Sits on the pad  assigned.", -1), "Two spaces after \"pad\".", "double space names the word before");
+        require(TextChecks.text("Ends here.  ", -1) == null, "trailing spaces are not a double space");
+        bad(TextChecks.text("He says, \"Yes.", -1), "Odd number of quotes", "open quote");
+        bad(TextChecks.text("\"Yes.\"\nOR\n\"No.", -1), "Variant 2: odd number", "open quote in a variant");
+        require(TextChecks.text("Done.\n\"Typing now", 17) == null, "the quote being typed is not counted");
+        bad(TextChecks.text("\"Open\nNext line", 15), "Odd number of quotes", "an open quote above the caret's line counts");
+        bad(TextChecks.text("Short.\n" + "a".repeat(TextChecks.LONG + 1), -1), "Paragraph 2 has " + (TextChecks.LONG + 1) + " characters", "long paragraph");
+        require(TextChecks.text("a".repeat(TextChecks.LONG), -1) == null, "a paragraph at the limit passes");
     }
 
     private static void bad(String problem, String start, String message) {

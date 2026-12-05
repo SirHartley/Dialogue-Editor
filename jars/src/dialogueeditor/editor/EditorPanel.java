@@ -19,6 +19,7 @@ import com.fs.starfarer.api.ui.UIPanelAPI;
 import com.fs.starfarer.api.util.Misc;
 import dialogueeditor.rules.RowEdits;
 import dialogueeditor.rules.RuleFiles;
+import dialogueeditor.rules.TextChecks;
 import dialogueeditor.tracking.ConversationHistory;
 import dialogueeditor.tracking.DialogueTracker;
 import dialogueeditor.tracking.RulesReloadPatch;
@@ -86,7 +87,7 @@ public final class EditorPanel {
     private boolean dirty;
     private boolean applyAsked;
     private Tokens tokens;
-    private String tokenWarning;
+    private String fieldWarning;
     private boolean tools;
     private boolean advanced;
     // the Advanced view covers the dialog's text, so the editor is closed to read it and comes back as it was
@@ -313,10 +314,10 @@ public final class EditorPanel {
         tokens = entry == null ? null : Tokens.of(entry.ruleId, dialog);
         if (field != null) {
             field.tokens(tokens, root.getPosition());
-            field.onEdit(this::warnTokens);
+            field.onEdit(this::warnField);
             field.onApply(() -> applyAsked = true);
         }
-        warnTokens();
+        warnField();
         colourField = entry instanceof OptionEntry option ? new MultilineTextField(option.colour() == null ? "" : option.colour(), focusGroup) : null;
     }
 
@@ -415,14 +416,20 @@ public final class EditorPanel {
         status("Error, see starsector.log: " + ex, Ui.neg());
     }
 
-    // a name nothing knows is named in the status line and blocks nothing; runs per edit and when the caret leaves a name, so the panel is only built again when the line changes
-    private void warnTokens() {
-        String warning = field == null ? null : tokens.unknown(field.getText(), field.typing());
-        if (Objects.equals(warning, tokenWarning)) return;
-        if (warning != null && (status.isEmpty() || status.equals(tokenWarning))) setStatus(warning, Misc.getHighlightColor());
-        else if (warning == null && status.equals(tokenWarning)) setStatus("", Ui.gray());
-        tokenWarning = warning;
+    // a name nothing knows or odd text is named in the status line and blocks nothing; runs per edit and when the caret leaves a name, so the panel is only built again when the line changes
+    private void warnField() {
+        String warning = field == null ? null : checkField(field.typing(), field.caret());
+        if (Objects.equals(warning, fieldWarning)) return;
+        if (warning != null && (status.isEmpty() || status.equals(fieldWarning))) setStatus(warning, Misc.getHighlightColor());
+        else if (warning == null && status.equals(fieldWarning)) setStatus("", Ui.gray());
+        fieldWarning = warning;
         dirty = true;
+    }
+
+    private String checkField(int typing, int caret) {
+        String text = field.getText();
+        String warning = tokens.unknown(text, typing);
+        return warning != null ? warning : TextChecks.text(text, caret);
     }
 
     private void rebuild() {
@@ -928,7 +935,7 @@ public final class EditorPanel {
         if (!tools && !advanced && memoryChanged && field != null && entry != null) {
             tokens = Tokens.of(entry.ruleId, dialog);
             field.tokens(tokens, root.getPosition());
-            warnTokens();
+            warnField();
         }
         if (!tools && !advanced) memoryChanged = false;
         rebuild();
@@ -946,7 +953,8 @@ public final class EditorPanel {
             String warning = entry.apply(field.getText(), dialog);
             if (!unfolded.isEmpty()) variants(entry);
             String applied = "Applied, " + PendingEdits.size() + " unsaved";
-            if (warning == null && tokenWarning != null) warning = applied + ". " + tokenWarning;
+            String check = checkField(-1, -1);
+            if (warning == null && check != null) warning = applied + ". " + check;
             setStatus(warning != null ? warning : applied, warning != null ? Misc.getHighlightColor() : Misc.getPositiveHighlightColor());
         } catch (RowEdits.EditException ex) {
             setStatus(ex.getMessage(), Ui.neg());
