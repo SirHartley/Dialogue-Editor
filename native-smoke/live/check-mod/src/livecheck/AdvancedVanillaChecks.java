@@ -11,18 +11,26 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 
-// an Advanced edit on a vanilla row writes the install's own rules.csv and loads it; the runner backs the file up before and restores it after
+// an Advanced edit on a vanilla row writes the install's own rules.csv and loads it; the group keeps the file's bytes and writes them back itself at the end
 public final class AdvancedVanillaChecks {
 
     private static final String MARK = " Advanced smoke edit.";
 
     private static String rowId;
+    private static byte[] original;
 
     private AdvancedVanillaChecks() {
     }
 
     private static RulesCsv game() throws java.io.IOException {
         return RulesCsv.parse(RuleFiles.read(Paths.get("data/campaign/rules.csv")));
+    }
+
+    private static RuleFiles.RuleFile vanillaFile() {
+        for (RuleFiles.RuleFile f : RuleFiles.files()) {
+            if (f.vanilla() && f.relative().equals("data/campaign/rules.csv")) return f;
+        }
+        return null;
     }
 
     private static boolean vanilla(Object row) {
@@ -39,6 +47,14 @@ public final class AdvancedVanillaChecks {
         steps.add(c -> {
             De.quiet();
             PendingEdits.clear();
+            try {
+                original = RuleFiles.read(Paths.get("data/campaign/rules.csv"));
+                c.note("kept the game's rules.csv: " + original.length + " bytes");
+            } catch (Exception e) {
+                original = null;
+                c.expect(false, "the game's rules.csv reads before the edit: " + e);
+            }
+            c.expect(vanillaFile() != null, "the game's rules.csv is a known rules file");
             c.expect(!De.locked(null), "the game's files are not locked");
             c.keepDialog(true);
             c.expect(Global.getSector().getCampaignUI().showInteractionDialog(WarningChecks.market().getPrimaryEntity()), "market dialog opens");
@@ -56,7 +72,7 @@ public final class AdvancedVanillaChecks {
                 if (pick == null && vanilla(row) && text != null && !text.trim().isEmpty() && !text.contains("\nOR\n") && De.shownText().contains(text.trim().split("\n")[0])) pick = row;
             }
             c.expect(pick != null, "a vanilla row with shown text is listed in Advanced");
-            if (pick == null) return;
+            if (pick == null || original == null) return;
             rowId = cell(pick, "id").trim();
             c.expect(AdvancedChecks.pick(rowId), "the vanilla row can be picked");
             String text = AdvancedChecks.field("text").getText();
@@ -102,6 +118,24 @@ public final class AdvancedVanillaChecks {
             PendingEdits.clear();
             c.keepDialog(false);
             c.frames(5);
+        });
+        steps.add(c -> {
+            c.expect(original != null, "the kept bytes are there to restore");
+            if (original == null) return;
+            try {
+                RuleFiles.write(vanillaFile(), original);
+                byte[] now = RuleFiles.read(Paths.get("data/campaign/rules.csv"));
+                c.eq(now.length, original.length, "restored size");
+                c.expect(java.util.Arrays.equals(now, original), "the game's rules.csv is byte for byte the original again");
+            } catch (Exception e) {
+                c.expect(false, "RESTORE FAILED, put the game's rules.csv back by hand: " + e);
+            }
+            try {
+                dialogueeditor.tracking.RulesReloadPatch.reload("data/campaign/rules.csv", null, null);
+                c.note("game rules loaded again from the restored file");
+            } catch (RuntimeException e) {
+                c.note("reload after restore: " + e.getMessage());
+            }
         });
         return steps;
     }
