@@ -3,7 +3,8 @@ id,trigger,conditions,script,text,options,notes
 de_open,DETestOpen,,,Fixture opening text.,"1:de_a:Go to A
 2:de_over:Override
 3:de_second:Second path
-4:de_leave:Leave",
+4:de_leave:Leave
+5:de_trace:Trace test",
 de_a,DialogOptionSelected,$option == de_a,"$de_a = true
 AddText ""Fixture added line in A.""",Fixture text A.,"1:de_b:Go to B
 2:de_reinit:Reinit
@@ -18,3 +19,12 @@ de_c1,DialogOptionSelected,$option == de_c1,$de_c1 = true,Fixture comm one.,"1:d
 2:cutCommLink:Cut the comm link",
 de_c2,DialogOptionSelected,$option == de_c2,$de_c2 = true,Fixture comm two.,1:cutCommLink:Cut the comm link,
 oyaTanaicaVambraceEarlyOut,DialogOptionSelected,$option == de_over,,Fixture override text.,1:de_leave:Leave,
+de_tr_win,DialogOptionSelected,"$option == de_trace
+$global.de_tr_on score:10",FireAll DETraceAll,Trace winner text.,1:de_leave:Leave,
+de_tr_lose,DialogOptionSelected,"$option == de_trace
+$global.de_tr_on",,Trace loser text.,,
+de_tr_fail,DialogOptionSelected,"$option == de_trace
+$global.de_tr_missing",,Trace failed text.,,
+de_tr_all1,DETraceAll,,$de_tr_all1 = true,,,
+de_tr_all2,DETraceAll,,,Trace all text.,,
+de_tr_all3,DETraceAll,$global.de_tr_missing,,Trace all missing text.,,

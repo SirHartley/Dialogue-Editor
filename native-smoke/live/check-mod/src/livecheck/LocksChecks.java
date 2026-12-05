@@ -78,6 +78,9 @@ public final class LocksChecks {
         });
         steps.add(c -> {
             De.view(true);
+            // tools opens on Trace; Mods is the second tab
+            De.set(De.panel(), "tab", int.class, 1);
+            De.call(De.panel(), "rebuild", java.lang.invoke.MethodType.methodType(void.class));
             c.frames(3);
         });
         steps.add(c -> {
@@ -219,24 +222,11 @@ public final class LocksChecks {
             c.expect(Ui.text(De.root()).contains("loads after a restart"), "600 px: the strip shows the whole line");
             c.eq(De.button("Copy"), null, "the saved copy is edited in place, no Copy button");
             c.eq(copies(), 1, "the check mod's rules file holds the copied id once");
-            // forget the copy this session made, as after a hand edit of the target file: the vanilla row offers Copy again
-            ((java.util.Map<?, ?>) De.staticGet(PendingEdits.class, "copied", java.util.Map.class)).clear();
-            PendingEdits.clear();
-            EditorPanel.toggle(De.dialog());
-            c.frames(3);
-        });
-        steps.add(c -> {
-            EditorPanel.toggle(De.dialog());
-            c.frames(5);
-        });
-        steps.add(c -> {
-            int row = copiedRow();
-            c.note("reopened: " + (row >= 0 ? De.rows().get(row) + " / " + De.state(row) : "no row " + copiedId));
-            if (row >= 0) De.select(row);
-            c.frames(3);
-        });
-        steps.add(c -> {
-            c.eq(De.press("Copy"), null, "a copy of a row the target already holds can be staged");
+            // the index now shows the check mod's row, so no button can stage this; a copy made by hand stands for a target edited outside the game
+            if (row >= 0) {
+                RuleFiles.Source source = (RuleFiles.Source) De.get(De.entries().get(row), "source", RuleFiles.Source.class);
+                PendingEdits.add(new PendingEdits.Copy(source, De.fixtureFile(), java.util.Map.of("id", copiedId)));
+            }
             De.save();
             c.note("second copy: " + De.status());
             c.expect(De.status().contains("row " + copiedId + " is already in the file"), "save refuses a row id the target already has");

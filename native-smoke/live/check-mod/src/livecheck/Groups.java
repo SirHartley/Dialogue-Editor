@@ -40,6 +40,9 @@ public final class Groups {
                 case "tokens":
                     all.addAll(TokenChecks.steps());
                     break;
+                case "trace":
+                    all.addAll(TraceChecks.steps());
+                    break;
                 case "vanillasave":
                     all.addAll(VanillaSaveChecks.steps());
                     break;
