@@ -128,10 +128,11 @@ public final class CodeChecks {
             c.note("step A rows: " + De.rows());
             c.eq(code(), List.of(), "no Code entries in a rules step");
             EditorPanel.toggle(De.dialog());
-            De.dialog().dismiss();
-            c.frames(10);
+            c.frames(3);
         });
+        // as the Advanced group does: dismiss and open in one step
         steps.add(c -> {
+            if (De.dialog() != null) De.dialog().dismiss();
             c.expect(Global.getSector().getCampaignUI().showInteractionDialog(new Plugin(), De.fixtureTarget()), "java dialog opens");
             c.frames(10);
         });
