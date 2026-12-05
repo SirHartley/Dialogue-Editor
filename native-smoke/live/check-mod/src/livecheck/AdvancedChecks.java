@@ -170,6 +170,24 @@ public final class AdvancedChecks {
         return (TooltipMakerAPI) De.get(adv(), "list", TooltipMakerAPI.class);
     }
 
+    private static float fieldWidth(String column) {
+        PositionAPI p = (PositionAPI) De.get(field(column), "position", PositionAPI.class);
+        return p == null ? -1f : p.getWidth();
+    }
+
+    private static void inSight(Ctx c, int index, String what) {
+        TooltipMakerAPI l = list();
+        if (l == null || l.getExternalScroller() == null || index < 0) {
+            c.note(what + ": no list or row");
+            return;
+        }
+        float offset = l.getExternalScroller().getYOffset();
+        float window = l.getExternalScroller().getPosition().getHeight();
+        float top = index * 26f;
+        c.note(what + ": row " + index + " at " + top + ", offset " + offset + ", window " + window);
+        c.expect(top >= offset - 1f && top + 22f <= offset + window + 1f, what + " is scrolled into sight");
+    }
+
     private static PositionAPI textPos() {
         return ((UIComponentAPI) De.dialog().getTextPanel()).getPosition();
     }
@@ -299,6 +317,9 @@ public final class AdvancedChecks {
         // 1. toggle and place
         steps.add(c -> {
             lean = rootBox();
+            c.note("open Advanced at the fixture opening: " + String.format("%.1f", timed(() -> advanced(true))) + " ms");
+            advanced(false);
+            c.note("Edit view again: " + De.get(De.panel(), "advanced", boolean.class));
             PositionAPI t = textPos();
             c.note("lean " + box(lean) + "; text panel x " + t.getX() + ", top " + (t.getY() + t.getHeight()) + ", w " + t.getWidth() + "; leanW " + De.get(De.panel(), "leanW", float.class));
             c.note("lean bottom row text: " + Tools.text().replace('\n', '|'));
@@ -337,6 +358,7 @@ public final class AdvancedChecks {
         });
         steps.add(c -> {
             c.note("after close and Ctrl+E: advanced " + isAdvanced() + ", " + box(rootBox()));
+            c.expect(isAdvanced(), "closed in Advanced, Ctrl+E opens in Advanced");
             if (!isAdvanced()) advanced(true);
             c.expect(isAdvanced(), "Advanced is on");
             float[] b = rootBox();
@@ -635,7 +657,7 @@ public final class AdvancedChecks {
             apply();
             double ms = timed(De::save);
             c.note("save beside a broken row: " + String.format("%.1f", ms) + " ms; " + De.status());
-            c.expect(De.status().contains("Not loaded") && De.status().contains("Fix the row and save again"), "a broken row stops the load with its message");
+            c.expect(De.status().startsWith("Saved but not loaded") && De.status().contains("Fix the row and save again"), "a broken row stops the load, status starts with the problem");
             c.eq(fileCell("rules.csv", "de_adv_alt", "text"), "Advanced alt text changed.", "the edit is saved");
             c.frames(2);
         });
@@ -651,12 +673,18 @@ public final class AdvancedChecks {
             // lean edits after a load in the same conversation
             advanced(false);
             int text = De.find("Advanced alt text");
+            c.expect(text >= 0, "the lean view lists the renamed row's text");
             if (text >= 0) {
                 De.select(text);
+                c.note("renamed row's lean entry: " + De.state(text) + "; Apply button " + (exact("Apply") != null));
+                c.expect(exact("Apply") == null, "no Apply on a lean entry whose row got another id");
+                c.expect(De.state(text).contains("another id") || De.status().contains("another id"), "the entry says the row got another id");
+                int before = PendingEdits.size();
                 De.applyText("Lean after load.");
+                c.note("apply called anyway: " + De.status());
+                c.expect(!De.status().contains("Error"), "apply on it refuses with its reason, no error");
+                c.eq(PendingEdits.size(), before, "nothing staged for it");
             }
-            c.note("lean edit after a load: " + De.status());
-            c.expect(De.status().contains("with Save") || De.status().startsWith("Applied"), "a lean edit after a load applies");
             PendingEdits.clear();
             advanced(true);
         });
@@ -739,7 +767,9 @@ public final class AdvancedChecks {
             c.frames(5);
         });
         steps.add(c -> {
-            c.note("market lean: warning showing " + De.warningShowing());
+            c.note("market: warning showing " + De.warningShowing() + ", opened in Advanced " + isAdvanced());
+            c.expect(isAdvanced(), "the next dialog opens in Advanced too");
+            advanced(false);
             double open = timed(() -> advanced(true));
             c.note("open Advanced at the market: " + String.format("%.1f", open) + " ms; rows " + ids());
             c.expect(De.onTop() || De.warningShowing(), "the wide editor is above the market picture");
@@ -821,6 +851,8 @@ public final class AdvancedChecks {
             c.note("360 lean: overlaps " + De.overlaps() + "; Close " + (close == null ? null : De.where(close.getPosition())) + ", Save " + (save == null ? null : De.where(save.getPosition())));
             c.expect(close != null && save != null && save.getPosition().getX() + save.getPosition().getWidth() <= right + 0.5f, "Close and Save fit at 360 px");
             c.expect(De.overlaps().isEmpty(), "nothing overlaps at 360 px");
+            List<String> labels = List.of(Tools.text().split("\n"));
+            c.expect(labels.contains("Edit") && labels.contains("Tools") && labels.contains("Advanced"), "the three toggles read whole at 360 px");
             c.shot("adv-toggles-360");
         });
         steps.add(c -> {
@@ -829,7 +861,25 @@ public final class AdvancedChecks {
             PositionAPI root = De.root().getPosition();
             root.setSize(t.getWidth() + 10f + 360f, root.getHeight());
             Tools.rebuild();
-            c.note("advanced at 360 lean: " + box(rootBox()) + "; overlaps " + De.overlaps());
+            c.note("advanced at 360 lean: " + box(rootBox()) + "; overlaps " + De.overlaps() + "; trigger box w " + fieldWidth("trigger"));
+            pick(cell(rows().get(0), "id").trim());
+            c.frames(2);
+        });
+        steps.add(c -> {
+            inSight(c, 0, "the first row");
+            pick(cell(rows().get(rows().size() - 1), "id").trim());
+            c.frames(2);
+        });
+        steps.add(c -> {
+            inSight(c, rows().size() - 1, "the last row");
+            advCall("newRow");
+            c.frames(2);
+        });
+        steps.add(c -> {
+            Object p = picked();
+            inSight(c, rows().indexOf(p), "a new row below the fold");
+            if (p != null && De.get(p, "added", PendingEdits.Added.class) != null) advCall("remove");
+            PendingEdits.clear();
             pick(cell(rows().get(0), "id").trim());
             c.frames(2);
         });
