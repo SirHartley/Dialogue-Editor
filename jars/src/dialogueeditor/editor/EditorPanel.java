@@ -338,8 +338,9 @@ public final class EditorPanel {
         float colourH = colourRows(iw) * (COLOUR_FIELD_H + 4f) - 4f;
         float pitch = ROW_H + ROW_GAP;
         float room = entryY - GAP - y - SECTION - Math.max(MIN_FIELD_H, COLOUR_FIELD_H + GAP + colourH);
-        int rows = (int) Math.floor(Math.min(h * 0.27f + ROW_GAP, room + ROW_GAP) / pitch);
-        float listH = Math.max(1, rows) * pitch - ROW_GAP;
+        int rows = (int) Math.floor(Math.min(h * 0.27f + ROW_GAP, room + ROW_GAP - 2f) / pitch);
+        // the scroll element puts its first row 1 px down, so 2 px more keep the last row's border inside
+        float listH = Math.max(1, rows) * pitch - ROW_GAP + 2f;
         buildList(p, x, y, iw, listH);
         y += listH + SECTION;
         if (entry == null) return;
