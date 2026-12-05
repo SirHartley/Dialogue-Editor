@@ -883,23 +883,27 @@ public final class EditorPanel {
     private void buildButtons(CustomPanelAPI p, float x, float y, float w) {
         int pending = PendingEdits.size();
         float right = x + w;
-        Ui.button(p, right - SAVE_W, y, SAVE_W, pending == 0 ? "Save" : "Save (" + pending + ")", Ui.text(), Ui.fill(Ui.GREEN), CutStyle.TL_BR,
-                pending == 0 ? null : this::save);
-        Ui.button(p, right - SAVE_W - BUTTON_GAP - SMALL_W, y, SMALL_W, "Close", Ui.base(), Ui.dark(), CutStyle.TL_BR, this::close);
-        // three toggles of 80 px do not fit a 360 px panel beside Close and Save: there each takes its label's width and a share of what is left
+        String save = pending == 0 ? "Save" : "Save (" + pending + ")";
         String[] names = {"Edit", "Tools", "Advanced"};
         boolean[] on = {!tools && !advanced, tools, advanced};
-        float room = right - SAVE_W - BUTTON_GAP - SMALL_W - GAP - x - 5f * (names.length - 1);
+        // three toggles of 80 px do not fit a 360 px panel beside Close and Save: there Close and Save shrink to their labels,
+        // and each toggle takes its label's width and a share of what is left. the engine cuts a toggle's label with less than 18 px around it
+        boolean tight = names.length * TOGGLE_W > w - SAVE_W - BUTTON_GAP - SMALL_W - GAP - 5f * (names.length - 1);
+        float saveW = tight ? Math.max(Ui.buttonWidth("Save (99)"), Ui.buttonWidth(save)) : SAVE_W;
+        float closeW = tight ? Ui.buttonWidth("Close") : SMALL_W;
+        float between = tight ? 3f : 5f;
+        Ui.button(p, right - saveW, y, saveW, save, Ui.text(), Ui.fill(Ui.GREEN), CutStyle.TL_BR, pending == 0 ? null : this::save);
+        Ui.button(p, right - saveW - BUTTON_GAP - closeW, y, closeW, "Close", Ui.base(), Ui.dark(), CutStyle.TL_BR, this::close);
+        float room = w - saveW - BUTTON_GAP - closeW - GAP - between * (names.length - 1);
         float labels = 0f;
         for (String name : names) labels += (float) Math.ceil(Ui.width(name, Ui.ORB12));
-        boolean tight = names.length * TOGGLE_W > room;
         float pad = (float) Math.floor((room - labels) / names.length);
         float toggleX = x;
         for (int i = 0; i < names.length; i++) {
             int index = i;
             float toggleW = tight ? (float) Math.ceil(Ui.width(names[i], Ui.ORB12)) + pad : TOGGLE_W;
             Ui.toggle(p, toggleX, y + 1f, toggleW, Ui.BUTTON_H - 2f, names[i], on[i], () -> view(index == 1, index == 2));
-            toggleX += toggleW + 5f;
+            toggleX += toggleW + between;
         }
     }
 
