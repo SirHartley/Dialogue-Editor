@@ -209,18 +209,18 @@ public final class De {
     }
 
     static boolean warningShowing() {
-        Class<?> w = editorClass("VanillaWarning");
+        Class<?> w = editorClass("Popup");
         try {
             return (Boolean) MethodHandles.privateLookupIn(w, MethodHandles.lookup()).findStatic(w, "showing", MethodType.methodType(boolean.class)).invoke();
         } catch (Throwable t) {
-            throw new IllegalStateException("can't read VanillaWarning.showing", t);
+            throw new IllegalStateException("can't read Popup.showing", t);
         }
     }
 
     static void showWarning() {
-        Class<?> w = editorClass("VanillaWarning");
+        Class<?> w = editorClass("Popup");
         try {
-            MethodHandles.privateLookupIn(w, MethodHandles.lookup()).findStatic(w, "show", MethodType.methodType(void.class, InteractionDialogAPI.class)).invoke(dialog());
+            MethodHandles.privateLookupIn(w, MethodHandles.lookup()).findStatic(w, "warnVanilla", MethodType.methodType(void.class, InteractionDialogAPI.class)).invoke(dialog());
         } catch (Throwable t) {
             throw new IllegalStateException("can't show the vanilla warning", t);
         }

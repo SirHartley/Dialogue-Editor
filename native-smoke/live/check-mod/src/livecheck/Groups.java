@@ -67,6 +67,18 @@ public final class Groups {
                 case "words":
                     all.addAll(WordsChecks.steps());
                     break;
+                case "journal":
+                    all.addAll(JournalChecks.write());
+                    break;
+                case "restore":
+                    all.addAll(JournalChecks.restore());
+                    break;
+                case "reloadfile":
+                    all.addAll(JournalChecks.reloadFile());
+                    break;
+                case "code":
+                    all.addAll(CodeChecks.steps());
+                    break;
                 case "textchecks":
                     all.addAll(TextWarnChecks.steps());
                     break;
