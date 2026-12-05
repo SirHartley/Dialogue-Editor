@@ -996,7 +996,15 @@ public final class EditorPanel {
         report.addAll(loaded);
         boolean bad = failed;
         for (String line : loaded) bad |= !line.startsWith("Loaded");
-        String message = String.join(" | ", report);
+        // the status line is one line: what went wrong stands first, the rest is in its tooltip
+        List<String> lines = new ArrayList<>();
+        for (String line : report) {
+            if (!line.startsWith("Saved ") && !line.startsWith("Loaded ")) lines.add(line);
+        }
+        for (String line : report) {
+            if (!lines.contains(line)) lines.add(line);
+        }
+        String message = String.join(Entry.SEP, lines);
         if (!bad && !loaded.isEmpty()) {
             int rows = 0;
             for (String line : report) {
@@ -1013,13 +1021,13 @@ public final class EditorPanel {
     private List<String> loadWritten() {
         Map<String, String> paths = new LinkedHashMap<>();
         for (PendingEdits.Written file : PendingEdits.written()) {
-            String problem = file.problem() == null ? null : file.file().label() + ", " + file.problem();
+            String problem = file.problem() == null ? null : file.file().shortName() + ", " + file.problem();
             paths.merge(file.file().relative(), problem == null ? "" : problem, (old, next) -> old.isEmpty() ? next : old);
         }
         List<String> report = new ArrayList<>();
         for (var path : paths.entrySet()) {
             if (!path.getValue().isEmpty()) {
-                report.add("Not loaded, " + path.getValue() + " The game keeps the rules it has. Fix the row and save again.");
+                report.add("Saved but not loaded: " + path.getValue() + " Fix the row and save again, the game keeps the rules it has.");
                 continue;
             }
             try {
