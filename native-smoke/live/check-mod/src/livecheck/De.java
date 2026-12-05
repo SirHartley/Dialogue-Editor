@@ -76,6 +76,14 @@ public final class De {
         }
     }
 
+    static Object staticGet(Class<?> owner, String field, Class<?> type) {
+        try {
+            return MethodHandles.privateLookupIn(owner, MethodHandles.lookup()).findStaticGetter(owner, field, type).invoke();
+        } catch (Throwable t) {
+            throw new IllegalStateException("can't read " + field, t);
+        }
+    }
+
     static void set(Object target, String field, Class<?> type, Object value) {
         try {
             MethodHandles.privateLookupIn(target.getClass(), MethodHandles.lookup()).findSetter(target.getClass(), field, type).invoke(target, value);

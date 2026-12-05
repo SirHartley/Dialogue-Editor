@@ -37,6 +37,20 @@ public final class LocksChecks {
         return -1;
     }
 
+    private static int copies() {
+        try {
+            RulesCsv csv = De.fixtureCsv();
+            int id = csv.column("id");
+            int count = 0;
+            for (RulesCsv.Row row : csv.rows()) {
+                if (!row.comment() && copiedId.equals(row.value(id))) count++;
+            }
+            return count;
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
     // the copied row's state no longer starts with Vanilla, so find it by id
     private static int copiedRow() {
         for (int i = 0; i < De.rows().size(); i++) {
@@ -69,10 +83,8 @@ public final class LocksChecks {
         steps.add(c -> {
             String all = De.dialogText();
             c.note("tools view: " + all.replace('\n', '|'));
-            c.expect(all.contains("Mods") && all.contains("Edits allowed"), "Tools shows the Mods tab");
-            int checks = all.indexOf("ZZ Live Checks");
-            int vanilla = all.indexOf("Vanilla", Math.max(0, checks));
-            c.expect(checks >= 0 && vanilla > checks, "Mods tab lists the check mod, then Vanilla");
+            // tab and mod names sit in area toggles without text; the order is read off locks-tools.png
+            c.expect(all.contains("Edits allowed") && all.contains("Rules files"), "Tools shows the Mods tab");
             ButtonAPI box = De.button("ZZ Live Checks");
             c.note("check mod box: " + (box == null ? "not found" : "checked " + box.isChecked()));
             c.expect(!De.locked(CHECKS), "check mod allows edits by default");
@@ -205,20 +217,30 @@ public final class LocksChecks {
             c.expect(state.contains("loads after a restart"), "entry says the copy loads after a restart");
             if (row >= 0) De.select(row);
             c.expect(Ui.text(De.root()).contains("loads after a restart"), "600 px: the strip shows the whole line");
-            c.eq(De.press("Copy"), null, "a second copy of the same row can be staged");
+            c.eq(De.button("Copy"), null, "the saved copy is edited in place, no Copy button");
+            c.eq(copies(), 1, "the check mod's rules file holds the copied id once");
+            // forget the copy this session made, as after a hand edit of the target file: the vanilla row offers Copy again
+            ((java.util.Map<?, ?>) De.staticGet(PendingEdits.class, "copied", java.util.Map.class)).clear();
+            PendingEdits.clear();
+            EditorPanel.toggle(De.dialog());
+            c.frames(3);
+        });
+        steps.add(c -> {
+            EditorPanel.toggle(De.dialog());
+            c.frames(5);
+        });
+        steps.add(c -> {
+            int row = copiedRow();
+            c.note("reopened: " + (row >= 0 ? De.rows().get(row) + " / " + De.state(row) : "no row " + copiedId));
+            if (row >= 0) De.select(row);
+            c.frames(3);
+        });
+        steps.add(c -> {
+            c.eq(De.press("Copy"), null, "a copy of a row the target already holds can be staged");
             De.save();
             c.note("second copy: " + De.status());
-            try {
-                int count = 0;
-                for (String line : new String(RuleFiles.read(De.fixtureFile().path()), java.nio.charset.StandardCharsets.UTF_8).split("\n")) {
-                    if (line.startsWith(copiedId + ",")) count++;
-                }
-                c.note("lines starting with " + copiedId + " in the check mod's rules file: " + count);
-                c.eq(count, 1, "the check mod's rules file holds the copied id once");
-            } catch (Exception e) {
-                c.expect(false, "check mod rules file reads back: " + e);
-            }
-            c.expect(De.status().contains("already in the file"), "save refuses a row id the target already has");
+            c.expect(De.status().contains("row " + copiedId + " is already in the file"), "save refuses a row id the target already has");
+            c.eq(copies(), 1, "the check mod's rules file still holds the copied id once");
             PendingEdits.clear();
             c.frames(3);
         });
