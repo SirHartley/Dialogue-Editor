@@ -660,6 +660,7 @@ public final class EditorPanel {
             try {
                 RulesReloadPatch.reload(file.relative(), dialog, LiveRules.memory(dialog));
                 PendingEdits.loaded(file.relative());
+                RuleFiles.loaded(file.relative());
                 message = "Loaded " + file.shortName() + " again.";
             } catch (RuntimeException ex) {
                 log.error("Dialogue editor: loading " + file.relative() + " again failed", ex);
@@ -1240,6 +1241,7 @@ public final class EditorPanel {
                 RulesReloadPatch.reload(path.getKey(), dialog, LiveRules.memory(dialog));
                 DialogueTracker.reloaded();
                 PendingEdits.loaded(path.getKey());
+                RuleFiles.loaded(path.getKey());
                 report.add("Loaded " + path.getKey());
             } catch (RuntimeException ex) {
                 log.error("Dialogue editor: loading " + path.getKey() + " again failed", ex);

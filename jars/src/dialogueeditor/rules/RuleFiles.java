@@ -13,6 +13,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -38,6 +39,9 @@ public final class RuleFiles {
     private static final Map<Path, Set<String>> names = new HashMap<>();
     private static final Map<Path, List<String[]>> heads = new HashMap<>();
     private static final Map<Path, Words> words = new HashMap<>();
+    // hash of a file's bytes when the game last loaded its path, and when find last read it
+    private static final Map<Path, Integer> loadedHash = new HashMap<>();
+    private static final Map<Path, Integer> readHash = new HashMap<>();
 
     // the trigger of an option click; a row answers the option its conditions compare $option with
     public static final String CLICK = "DialogOptionSelected";
@@ -190,6 +194,7 @@ public final class RuleFiles {
         for (RuleFile file : files()) {
             try {
                 byte[] bytes = file.vanilla() ? vanilla(file.path()) : read(file.path());
+                readHash.put(file.path(), Arrays.hashCode(bytes));
                 parsed.add(new RulesIndex.File(file.relative(), file.replaces(), RulesCsv.rows(bytes, ids)));
                 files.add(file);
             } catch (IOException ex) {
@@ -559,6 +564,25 @@ public final class RuleFiles {
     }
 
     // the file changed outside the editor; the next read takes it from disk
+    // the game loaded the path again, so it runs each of its files as they are now
+    public static void loaded(String relative) {
+        for (RuleFile file : files()) {
+            if (!file.relative().equals(relative)) continue;
+            try {
+                loadedHash.put(file.path(), Arrays.hashCode(bytes(file)));
+            } catch (IOException ex) {
+                loadedHash.remove(file.path());
+            }
+        }
+    }
+
+    // the file changed after the game last loaded its path, as of the last find; rules loaded before can't be compared with the file
+    public static boolean changedSinceLoad(RuleFile file) {
+        Integer loaded = loadedHash.get(file.path());
+        Integer read = readHash.get(file.path());
+        return loaded != null && read != null && !loaded.equals(read);
+    }
+
     public static void forget(RuleFile file) {
         vanillaBytes.remove(file.path());
         names.remove(file.path());
@@ -592,6 +616,7 @@ public final class RuleFiles {
             while (buffer.hasRemaining()) channel.write(buffer);
             channel.force(true);
             if (file.vanilla()) vanillaBytes.put(file.path(), bytes);
+            loadedHash.remove(file.path());
             names.remove(file.path());
             heads.remove(file.path());
             words.remove(file.path());
