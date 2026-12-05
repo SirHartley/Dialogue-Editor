@@ -924,6 +924,12 @@ public final class EditorPanel {
 
     private void apply() {
         Entry entry = selectedEntry();
+        if (entry == null || field == null) return;
+        if (entry.readOnly() != null) {
+            setStatus(entry.readOnly(), Ui.neg());
+            rebuild();
+            return;
+        }
         try {
             String warning = entry.apply(field.getText(), dialog);
             if (!unfolded.isEmpty()) variants(entry);
@@ -945,6 +951,11 @@ public final class EditorPanel {
     }
 
     private void colour(OptionEntry option, String token) {
+        if (option.readOnly() != null) {
+            setStatus(option.readOnly(), Ui.neg());
+            rebuild();
+            return;
+        }
         try {
             String warning = option.applyColour(token, dialog);
             colourField = new MultilineTextField(token == null ? "" : token, focusGroup);

@@ -35,7 +35,12 @@ abstract class Entry {
     abstract RuleAPI rule();
 
     String readOnly() {
-        if (source == null) return "Not found in a rules file of the game or an enabled mod";
+        if (source == null) {
+            RuleAPI rule = rule();
+            // the game read its rules again and no file has this row under the id it was shown with
+            if (rule != null && DialogueTracker.stale(rule)) return "The row got another id or is gone since this was shown. Back runs the step again";
+            return "Not found in a rules file of the game or an enabled mod";
+        }
         return copyable() ? source.file().modName() + " is locked in the Mods tab" : null;
     }
 
