@@ -112,7 +112,10 @@ final class TriggerTab extends ToolTab {
         float allX = fireX - 6f - MODE_W;
         float bestX = allX - 4f - MODE_W;
         Ui.line(strip, EditorPanel.PAD, 6f, bestX - 2f * EditorPanel.PAD, EditorPanel.LINE_H, trigger, Ui.text());
-        Ui.line(strip, EditorPanel.PAD, 30f, w - 2f * EditorPanel.PAD, EditorPanel.LINE_H, outcome(trigger, all, pick), Ui.gray());
+        float lineW = w - 2f * EditorPanel.PAD;
+        String outcome = outcome(trigger, all, pick, true);
+        if (Ui.width(outcome, Ui.INS15) > lineW - 2f) outcome = outcome(trigger, all, pick, false);
+        Ui.line(strip, EditorPanel.PAD, 30f, lineW, EditorPanel.LINE_H, outcome, Ui.gray());
         Ui.tooltip(strip, Ui.toggle(strip, bestX, 5f, MODE_W, TOGGLE_H, "Best", !all, () -> mode(trigger, false)), 300f, TooltipMakerAPI.TooltipLocation.ABOVE,
                 "FireBest runs the one row with the highest score.");
         Ui.tooltip(strip, Ui.toggle(strip, allX, 5f, MODE_W, TOGGLE_H, "All", all, () -> mode(trigger, true)), 300f, TooltipMakerAPI.TooltipLocation.ABOVE,
@@ -196,14 +199,15 @@ final class TriggerTab extends ToolTab {
         return local == null ? null : local.getString("$option");
     }
 
-    private String outcome(String trigger, boolean all, Trace.Pick pick) {
+    // roomy is the full wording; a narrow strip gets the short one
+    private String outcome(String trigger, boolean all, Trace.Pick pick, boolean roomy) {
         int count = pick == null ? index.getOrDefault(trigger, 0) : pick.rows();
         String head = (all ? "FireAll" : "FireBest") + Entry.SEP + count + (count == 1 ? " row" : " rows");
         if (pick == null) return head;
-        String open = pick.unchecked() == 0 ? "" : ", " + pick.unchecked() + " with a command not checked";
+        String open = pick.unchecked() == 0 ? "" : ", " + pick.unchecked() + (roomy ? " with a command not checked" : " not checked");
         if (all) return head + Entry.SEP + pick.passing() + " would fire" + open;
         String best = pick.best().isEmpty() ? "no row passes" : pick.best().size() == 1 ? "would pick " + pick.best().get(0)
-                : "would pick one of " + pick.best().size() + " with the same score";
+                : "would pick one of " + pick.best().size() + (roomy ? " with the same score" : " tied");
         return head + Entry.SEP + best + open;
     }
 

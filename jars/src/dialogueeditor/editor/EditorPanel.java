@@ -26,10 +26,12 @@ import org.apache.log4j.Logger;
 import java.awt.Color;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 // overlay on the dialog's visual panel; ctrl+e opens and closes it
 public final class EditorPanel {
@@ -51,6 +53,8 @@ public final class EditorPanel {
     static final float SMALL_W = 68f;
     private static final float SAVE_W = 96f;
     private static final float SOURCE_W = 110f;
+    private static final float FOLD_W = 20f;
+    private static final float INDENT = 14f;
     private static final float MIN_FIELD_H = 40f;
     static final float SET_W = 56f;
     private static final float MIN_COLOUR_W = 90f;
@@ -68,6 +72,7 @@ public final class EditorPanel {
     private TooltipMakerAPI listElement;
 
     private List<Entry> entries = new ArrayList<>();
+    private final Set<TextEntry> unfolded = new HashSet<>();
     private int selected = -1;
     private float listOffset;
     private List<MultilineTextField> focusGroup = new ArrayList<>();
@@ -191,6 +196,7 @@ public final class EditorPanel {
         rivals.clear();
         firedSelected = fired.isEmpty() ? -1 : Math.max(0, Math.min(firedSelected, fired.size() - 1));
 
+        unfolded.clear();
         entries = new ArrayList<>(options(rules, lookup));
         for (DialogueTracker.Shown paragraph : shown) {
             RuleAPI rule = paragraph.rule();
@@ -287,6 +293,38 @@ public final class EditorPanel {
         }
         warnTokens();
         colourField = entry instanceof OptionEntry option ? new MultilineTextField(option.colour() == null ? "" : option.colour(), focusGroup) : null;
+    }
+
+    private void fold(TextEntry entry) {
+        boolean open = !unfolded.remove(entry);
+        if (open) unfolded.add(entry);
+        variants(selectedEntry());
+        if (open) {
+            // the text's row goes to the top so its variants show under it; a list that is not built yet takes this offset
+            listOffset = entries.indexOf(entry) * (ROW_H + ROW_GAP);
+            listElement = null;
+        }
+        rebuild();
+    }
+
+    // the variant rows of the unfolded texts, made again after every apply because each holds its place in the cell; keeps the selection where it was
+    private void variants(Entry keep) {
+        entries.removeIf(entry -> entry instanceof VariantEntry);
+        for (int i = entries.size() - 1; i >= 0; i--) {
+            if (entries.get(i) instanceof TextEntry text && unfolded.contains(text)) entries.addAll(i + 1, VariantEntry.of(text));
+        }
+        int at = entries.indexOf(keep);
+        if (at >= 0) {
+            selected = at;
+            return;
+        }
+        if (keep instanceof VariantEntry variant) {
+            at = entries.indexOf(variant.shown());
+            for (int i = 0; i < entries.size(); i++) {
+                if (entries.get(i) instanceof VariantEntry other && other.shown() == variant.shown() && other.index() == variant.index()) at = i;
+            }
+        }
+        select(Math.max(at, entries.isEmpty() ? -1 : 0));
     }
 
     private Entry selectedEntry() {
@@ -699,6 +737,9 @@ public final class EditorPanel {
         listElement = holder.createUIElement(w + Ui.INSET, h, true);
         float rowW = w - 10f;
         float previewX = 96f;
+        boolean folds = false;
+        for (Entry entry : entries) folds |= entry instanceof TextEntry && entry.source != null;
+        float kindX = folds ? FOLD_W + 2f : PAD;
         float sourceW = rowW >= 440f ? SOURCE_W : 0f;
         float previewW = rowW - previewX - PAD - (sourceW > 0f ? sourceW + PAD : 0f);
         if (entries.isEmpty()) {
@@ -717,10 +758,21 @@ public final class EditorPanel {
             }, Ui.base(), Ui.dark(), Ui.bright(), rowW, ROW_H, 0f);
             row.addUIElement(area).inTL(-Ui.INSET, 0f);
             button.setChecked(i == selected);
-            Color color = entry.readOnly() != null ? Ui.gray() : Ui.text();
-            Ui.text(row, PAD, 0f, previewX - PAD - 4f, ROW_H, entry.kind(), Ui.INS15, Ui.gray(), Alignment.LMID);
-            Ui.text(row, previewX, 0f, previewW, ROW_H, entry.preview(), Ui.INS15, color, Alignment.LMID);
-            if (sourceW > 0f) Ui.text(row, rowW - PAD - sourceW, 0f, sourceW, ROW_H, entry.source(), Ui.INS15, Ui.gray(), Alignment.RMID);
+            if (entry instanceof VariantEntry variant) {
+                // the number sits where a kind would, one step in; a variant row shows no source, its text entry does
+                float inX = kindX + INDENT;
+                Color color = variant.adds() || entry.readOnly() != null ? Ui.gray() : Ui.text();
+                Ui.text(row, inX, 0f, previewX - kindX - 4f, ROW_H, entry.kind(), Ui.INS15, Ui.gray(), Alignment.LMID);
+                float textX = variant.adds() ? inX : previewX + INDENT;
+                Ui.text(row, textX, 0f, rowW - textX - PAD, ROW_H, entry.preview(), Ui.INS15, color, Alignment.LMID);
+            } else {
+                Color color = entry.readOnly() != null ? Ui.gray() : Ui.text();
+                Ui.text(row, kindX, 0f, previewX - kindX - 4f, ROW_H, entry.kind(), Ui.INS15, Ui.gray(), Alignment.LMID);
+                Ui.text(row, previewX, 0f, previewW, ROW_H, entry.preview(), Ui.INS15, color, Alignment.LMID);
+                if (sourceW > 0f) Ui.text(row, rowW - PAD - sourceW, 0f, sourceW, ROW_H, entry.source(), Ui.INS15, Ui.gray(), Alignment.RMID);
+                // added after the row's own button, so it takes the click first
+                if (entry instanceof TextEntry text && entry.source != null) Ui.fold(row, 0f, 0f, FOLD_W, ROW_H, unfolded.contains(text), () -> fold(text));
+            }
             listElement.addCustom(row, i == 0 ? 0f : ROW_GAP);
         }
         holder.addUIElement(listElement).inTL(-Ui.INSET, 0f);
@@ -796,6 +848,7 @@ public final class EditorPanel {
         Entry entry = selectedEntry();
         try {
             String warning = entry.apply(field.getText(), dialog);
+            if (!unfolded.isEmpty()) variants(entry);
             String applied = "Applied, " + PendingEdits.size() + " unsaved";
             if (warning == null && tokenWarning != null) warning = applied + ". " + tokenWarning;
             setStatus(warning != null ? warning : applied, warning != null ? Misc.getHighlightColor() : Misc.getPositiveHighlightColor());

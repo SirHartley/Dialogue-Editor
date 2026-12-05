@@ -109,6 +109,11 @@ public final class RulesCsvChecks {
         require(RowEdits.replaceVariant("It\u2019s", 0, "It's", "Its").equals("Its"), "curly quote matches straight");
         editFails(() -> RowEdits.replaceVariant(cell, 1, "Changed", "x"), "stale text rejected");
         editFails(() -> RowEdits.replaceVariant(cell, 5, "Second", "x"), "missing variant rejected");
+        require(RowEdits.addVariant(cell, 3, "Fourth \n").equals("First\nOR\nSecond\nOR\nThird\nOR\nFourth\n\n"), "variant added before the trailing breaks");
+        require(RowEdits.variants(RowEdits.addVariant("Only", 1, "More")).size() == 2, "variant added to a single text");
+        editFails(() -> RowEdits.addVariant(cell, 2, "x"), "variant count changed, add rejected");
+        editFails(() -> RowEdits.addVariant("", 1, "x"), "no variant added to an empty cell");
+        editFails(() -> RowEdits.addVariant(cell, 3, " "), "empty variant rejected");
     }
 
     private static void checkOptions() {
