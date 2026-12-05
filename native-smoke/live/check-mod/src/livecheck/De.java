@@ -191,6 +191,24 @@ public final class De {
         }
     }
 
+    static boolean warningShowing() {
+        Class<?> w = editorClass("VanillaWarning");
+        try {
+            return (Boolean) MethodHandles.privateLookupIn(w, MethodHandles.lookup()).findStatic(w, "showing", MethodType.methodType(boolean.class)).invoke();
+        } catch (Throwable t) {
+            throw new IllegalStateException("can't read VanillaWarning.showing", t);
+        }
+    }
+
+    static void showWarning() {
+        Class<?> w = editorClass("VanillaWarning");
+        try {
+            MethodHandles.privateLookupIn(w, MethodHandles.lookup()).findStatic(w, "show", MethodType.methodType(void.class, InteractionDialogAPI.class)).invoke(dialog());
+        } catch (Throwable t) {
+            throw new IllegalStateException("can't show the vanilla warning", t);
+        }
+    }
+
     // ModLocks is package private; null stands for the game's own files
     static Object locks(String method, MethodType type, Object... args) {
         Class<?> locks = editorClass("ModLocks");

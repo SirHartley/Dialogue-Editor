@@ -21,6 +21,12 @@ public final class WidthChecks {
         PositionAPI root = De.root().getPosition();
         c.note(where + ": screen " + Global.getSettings().getScreenWidth() + "x" + Global.getSettings().getScreenHeight()
                 + ", panel " + root.getWidth() + "x" + root.getHeight() + " at " + root.getX() + "," + root.getY());
+        Object list = De.get(De.panel(), "listElement", com.fs.starfarer.api.ui.TooltipMakerAPI.class);
+        if (list != null) {
+            float lh = ((com.fs.starfarer.api.ui.TooltipMakerAPI) list).getPosition().getHeight();
+            c.note(where + ": entry list " + lh + " px high, " + De.rows().size() + " entries");
+            c.expect(Math.abs((lh + 2f) % 26f) < 0.5f, where + ": entry list is whole rows plus 2 px (" + lh + ")");
+        }
         List<PositionAPI> placed = new ArrayList<>();
         for (String name : BUTTONS) {
             ButtonAPI button = De.button(name.substring(0, 3));

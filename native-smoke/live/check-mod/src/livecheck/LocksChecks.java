@@ -204,6 +204,7 @@ public final class LocksChecks {
             c.note("after the copy: " + (row >= 0 ? De.ruleId(row) + ": " : "") + state);
             c.expect(state.contains("loads after a restart"), "entry says the copy loads after a restart");
             if (row >= 0) De.select(row);
+            c.expect(Ui.text(De.root()).contains("loads after a restart"), "600 px: the strip shows the whole line");
             c.eq(De.press("Copy"), null, "a second copy of the same row can be staged");
             De.save();
             c.note("second copy: " + De.status());

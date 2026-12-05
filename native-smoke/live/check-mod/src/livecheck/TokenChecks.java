@@ -253,6 +253,25 @@ public final class TokenChecks {
         });
         steps.add(c -> {
             De.set(De.panel(), "status", String.class, "");
+            setText("Typing ");
+            type("$pla");
+            key(KEY_ESCAPE, false);
+            c.frames(3);
+        });
+        steps.add(c -> {
+            c.note("while typing: runs " + runs("$pla") + ", warning " + tokenWarning() + ", status '" + De.status() + "'");
+            c.eq(tone("$pla"), 0, "a name the caret is still writing keeps the text colour");
+            c.eq(tokenWarning(), null, "a name the caret is still writing is not named in the status line");
+            type(" ");
+            c.frames(3);
+        });
+        steps.add(c -> {
+            c.note("after the caret left: runs " + runs("$pla") + ", warning " + tokenWarning() + ", status '" + De.status() + "'");
+            c.eq(tone("$pla"), 2, "the name turns the unknown colour once the caret leaves it");
+            c.expect(tokenWarning() != null && tokenWarning().startsWith("$pla is not a known token."), "the status line names it once the caret leaves it");
+        });
+        steps.add(c -> {
+            De.set(De.panel(), "status", String.class, "");
             setText("Known $playerName and $deNoSuchTok here.");
             c.frames(3);
         });

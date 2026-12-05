@@ -61,17 +61,18 @@ public final class WarningChecks {
         });
         steps.add(c -> {
             c.expect(De.warned(), "listing a vanilla row marks the warning as shown");
-            boolean shown = De.dialogText().contains(POPUP);
-            c.note("warning text under the dialog: " + shown);
-            c.expect(shown, "vanilla warning popup is on screen");
+            c.note("warning text under the dialog: " + De.dialogText().contains(POPUP));
+            c.expect(De.warningShowing(), "vanilla warning popup is showing");
+            c.expect(!De.onTop(), "the editor stays under the popup");
             c.expect(Global.getSettings().fileExistsInCommon("dialogueeditor_locks.json"), "locks file is written to saves/common");
             c.shot("vanilla-warning");
         });
         steps.add(c -> c.key("ENTER"));
         steps.add(c -> c.frames(15));
         steps.add(c -> {
-            c.expect(!De.dialogText().contains(POPUP), "Ok closes the vanilla warning");
+            c.expect(!De.warningShowing(), "enter closes the vanilla warning");
             c.expect(De.panel() != null, "editor is still open after the warning");
+            c.expect(De.onTop(), "editor is back on top after enter");
             int row = vanillaText();
             c.expect(row >= 0, "vanilla text row is listed");
             if (row >= 0) {
@@ -84,6 +85,28 @@ public final class WarningChecks {
         steps.add(c -> {
             c.expect(De.button("App") != null && De.button("App").isEnabled(), "Apply is live on a vanilla row");
             c.shot("vanilla-warning-closed");
+        });
+        steps.add(c -> {
+            De.showWarning();
+            c.frames(10);
+        });
+        steps.add(c -> {
+            c.expect(De.warningShowing(), "the popup shows again when asked");
+            c.expect(!De.onTop(), "the editor stays under the popup again");
+            c.shot("vanilla-warning-again");
+        });
+        steps.add(c -> c.key("ESCAPE"));
+        steps.add(c -> c.frames(15));
+        steps.add(c -> {
+            c.expect(!De.warningShowing(), "esc closes the vanilla warning");
+            c.expect(De.dialog() != null, "esc on the popup leaves the dialog open");
+            c.expect(De.panel() != null, "esc on the popup leaves the editor open");
+            if (De.dialog() == null || De.panel() == null) return;
+            c.expect(De.onTop(), "editor is back on top after esc");
+            int row = vanillaText();
+            if (row >= 0) De.select(row);
+            c.expect(De.button("App") != null && De.button("App").isEnabled(), "Apply is live after esc");
+            c.shot("vanilla-warning-esc");
         });
         steps.add(c -> {
             EditorPanel.toggle(De.dialog());
