@@ -30,6 +30,8 @@ final class LiveRules {
 
     private static Class<?> expressionType;
     private static final Map<String, Boolean> commands = new HashMap<>();
+    private static String closestFor;
+    private static String closest;
 
     private LiveRules() {
     }
@@ -92,9 +94,20 @@ final class LiveRules {
     // the first line of a conditions or script cell that runs a command the game has no class for, as a sentence; null when it knows them all
     static String unknownCommand(String name, String cell) {
         for (RowChecks.Call call : RowChecks.commands(cell)) {
-            if (!knownCommand(call.name())) return name + " line " + call.line() + ": " + call.name() + " is not a command.";
+            if (knownCommand(call.name())) continue;
+            String near = closestCommand(call.name());
+            return name + " line " + call.line() + ": " + call.name() + " is not a command." + (near == null ? "" : " Closest: " + near + ".");
         }
         return null;
+    }
+
+    // asked on every key while the name stands there, so the last answer is kept
+    private static String closestCommand(String name) {
+        if (!name.equals(closestFor)) {
+            closest = Tokens.closest(name, RuleWords.commandNames());
+            closestFor = name;
+        }
+        return closest;
     }
 
     // the engine's own lookup: the name in each package of ruleCommandPackages, loaded by the parent of the script class loader

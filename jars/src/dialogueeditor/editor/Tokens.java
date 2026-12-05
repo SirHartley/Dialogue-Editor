@@ -3,13 +3,13 @@ package dialogueeditor.editor;
 import com.fs.starfarer.api.Global;
 import com.fs.starfarer.api.campaign.InteractionDialogAPI;
 import com.fs.starfarer.api.campaign.rules.MemoryAPI;
-import com.fs.starfarer.api.campaign.rules
-.MemKeys;
+import com.fs.starfarer.api.campaign.rules.MemKeys;
 import dialogueeditor.rules.RuleFiles;
 import dialogueeditor.rules.RuleNames;
 import org.apache.log4j.Logger;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -111,10 +111,15 @@ final class Tokens {
 
     // typed is what stands between the $ and the caret; names that start with it, then names that hold it, then names with its letters in order
     List<Match> match(String typed) {
+        return match(all(), typed, 1, true);
+    }
+
+    // skip is the length of the sign in front of the names, 1 for the $; loose also takes names with the typed letters in order
+    static List<Match> match(List<Token> pool, String typed, int skip, boolean loose) {
         String query = typed.toLowerCase(Locale.ROOT);
         List<Scored> scored = new ArrayList<>();
-        for (Token token : all()) {
-            String name = token.name().substring(1);
+        for (Token token : pool) {
+            String name = token.name().substring(skip);
             String low = name.toLowerCase(Locale.ROOT);
             int key = name.indexOf('.') + 1;
             int at;
@@ -127,7 +132,7 @@ final class Tokens {
                 kind = PREFIX;
             } else if ((at = low.indexOf(query)) >= 0) {
                 kind = INSIDE;
-            } else if (scattered(low, query, null)) {
+            } else if (loose && scattered(low, query, 0, null)) {
                 kind = SCATTERED;
             } else continue;
             scored.add(new Scored(token, kind, at, kind != SCATTERED && name.startsWith(typed, at) ? 0 : 1));
@@ -139,20 +144,20 @@ final class Tokens {
         List<Match> result = new ArrayList<>();
         for (Scored pick : scored.subList(0, Math.min(LIMIT, scored.size()))) {
             boolean[] hit = new boolean[pick.token().name().length()];
-            if (pick.kind() == SCATTERED) scattered(pick.token().name().substring(1).toLowerCase(Locale.ROOT), query, hit);
-            else for (int i = 0; i < query.length(); i++) hit[1 + pick.at() + i] = true;
+            if (pick.kind() == SCATTERED) scattered(pick.token().name().substring(skip).toLowerCase(Locale.ROOT), query, skip, hit);
+            else for (int i = 0; i < query.length(); i++) hit[skip + pick.at() + i] = true;
             result.add(new Match(pick.token(), hit));
         }
         return result;
     }
 
-    // hit is indexed with the $ at 0
-    private static boolean scattered(String name, String query, boolean[] hit) {
+    // hit is indexed with the sign in front of the name at 0
+    private static boolean scattered(String name, String query, int skip, boolean[] hit) {
         int at = 0;
         for (int i = 0; i < query.length(); i++) {
             at = name.indexOf(query.charAt(i), at);
             if (at < 0) return false;
-            if (hit != null) hit[at + 1] = true;
+            if (hit != null) hit[at + skip] = true;
             at++;
         }
         return true;
@@ -196,13 +201,19 @@ final class Tokens {
     }
 
     private String closest(String name) {
+        List<String> names = new ArrayList<>();
+        for (Token token : all()) names.add(token.name());
+        return closest(name, names);
+    }
+
+    // the name one or two edits away, the nearest in letters and then in case; null when none is that near
+    static String closest(String name, Collection<String> names) {
         String low = name.toLowerCase(Locale.ROOT);
         int limit = name.length() <= 5 ? 1 : 2;
         String best = null;
         int bestDistance = limit + 1;
         int bestCased = Integer.MAX_VALUE;
-        for (Token token : all()) {
-            String other = token.name();
+        for (String other : names) {
             if (Math.abs(other.length() - name.length()) > limit) continue;
             int distance = distance(low, other.toLowerCase(Locale.ROOT), bestDistance + 1);
             if (distance > bestDistance || distance > limit) continue;

@@ -260,7 +260,7 @@ public final class PendingEdits {
             if (rowId.isEmpty()) continue;
             RulesCsv.Row first = seen.putIfAbsent(rowId, row);
             boolean ours = cells.containsKey(row) || fresh.contains(rowId) || first != null && cells.containsKey(first);
-            String problem = first != null ? "is in the file twice" : RowChecks.row(value(row, changed, conditions), value(row, changed, script), value(row, changed, options));
+            String problem = first != null ? "is in the file twice." : RowChecks.row(value(row, changed, conditions), value(row, changed, script), value(row, changed, options));
             if (problem == null) problem = LiveRules.unknownCommand("Conditions", value(row, changed, conditions));
             if (problem == null) problem = LiveRules.unknownCommand("Script", value(row, changed, script));
             if (problem == null) continue;

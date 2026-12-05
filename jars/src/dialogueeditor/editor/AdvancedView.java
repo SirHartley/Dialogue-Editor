@@ -12,6 +12,7 @@ import com.fs.starfarer.api.ui.UIComponentAPI;
 import com.fs.starfarer.api.util.Misc;
 import dialogueeditor.rules.RowChecks;
 import dialogueeditor.rules.RowEdits;
+import dialogueeditor.rules.RowWords;
 import dialogueeditor.rules.RuleFiles;
 import dialogueeditor.tracking.DialogueTracker;
 
@@ -176,6 +177,7 @@ final class AdvancedView {
         unanswered = new HashSet<>();
         if (row == null) return;
         Tokens tokens = Tokens.of(row.ruleId(), editor.dialog());
+        RuleWords words = new RuleWords(() -> RowEdits.optionRows(optionsCell()));
         for (String column : COLUMNS) {
             if (column.equals("options")) continue;
             MultilineTextField field = new MultilineTextField(row.cell(column), focusGroup);
@@ -186,6 +188,9 @@ final class AdvancedView {
             } else {
                 field.tokens(tokens, editor.bounds());
             }
+            if (column.equals("trigger")) field.words(words.in(RowWords.Cell.TRIGGER), editor.bounds());
+            if (column.equals("conditions")) field.words(words.in(RowWords.Cell.CONDITIONS), editor.bounds());
+            if (column.equals("script")) field.words(words.in(RowWords.Cell.SCRIPT), editor.bounds());
             wire(field);
             fields.put(column, field);
             shown.put(column, field.getText());

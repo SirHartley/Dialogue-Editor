@@ -83,6 +83,7 @@ public class MultilineTextField implements CustomUIPanelPlugin {
     private float toneAlpha = -1f;
 
     private Tokens tokens;
+    private RuleWords.Finder words;
     private PositionAPI bounds;
     private Runnable onEdit;
     private Runnable onApply;
@@ -97,6 +98,8 @@ public class MultilineTextField implements CustomUIPanelPlugin {
     private Run hint;
 
     private boolean listOpen;
+    private boolean listWords;
+    private boolean listKeyed;
     private int listFrom;
     private List<Tokens.Match> matches = List.of();
     private int listPick;
@@ -139,6 +142,12 @@ public class MultilineTextField implements CustomUIPanelPlugin {
         this.tokens = tokens;
         this.bounds = bounds;
         layoutWidth = -1f;
+    }
+
+    // words the field also lists where the finder names a place for them; tab or a click takes one, enter only after an arrow key
+    void words(RuleWords.Finder words, PositionAPI bounds) {
+        this.words = words;
+        this.bounds = bounds;
     }
 
     // runs after an edit, and when the caret enters or leaves an unknown name
@@ -358,13 +367,16 @@ public class MultilineTextField implements CustomUIPanelPlugin {
             return;
         }
         if (ctrl && key == Keyboard.KEY_SPACE) {
-            int from = tokenStart();
-            showList(from < 0 ? cursor : from);
+            int from = tokens == null ? -1 : tokenStart();
+            RuleWords.Place place = from < 0 ? place() : null;
+            if (place != null) showWords(place);
+            else showList(from < 0 ? cursor : from);
             return;
         }
         if (listShown()) {
             if (key == Keyboard.KEY_UP || key == Keyboard.KEY_DOWN) {
                 listPick = Math.max(0, Math.min(matches.size() - 1, listPick + (key == Keyboard.KEY_UP ? -1 : 1)));
+                listKeyed = true;
                 scrollList(0);
                 return;
             }
@@ -372,7 +384,10 @@ public class MultilineTextField implements CustomUIPanelPlugin {
                 closeList();
                 return;
             }
-            if ((enter || key == Keyboard.KEY_TAB) && accept()) return;
+            // a new command, trigger or option id is typed out and ended with enter, so enter leaves it alone
+            boolean takes = key == Keyboard.KEY_TAB || enter && (!listWords || listKeyed);
+            if (takes && accept()) return;
+            if (enter && listWords) closeList();
         }
 
         boolean typedName = false;
@@ -442,18 +457,37 @@ public class MultilineTextField implements CustomUIPanelPlugin {
 
     // typing a name opens the list; other keys only keep it open while the caret stays in the name
     private void refreshList(boolean mayOpen) {
-        int from = tokens == null || !focused || hasSelection() || !(listOpen || mayOpen) ? -1 : tokenStart();
-        if (from < 0) closeList();
-        else showList(from);
+        boolean open = focused && !hasSelection() && (listOpen || mayOpen);
+        int from = open && tokens != null ? tokenStart() : -1;
+        RuleWords.Place place = open && from < 0 ? place() : null;
+        if (from >= 0) showList(from);
+        else if (place != null) showWords(place);
+        else closeList();
+    }
+
+    private RuleWords.Place place() {
+        return words == null || locked ? null : words.at(text, cursor);
     }
 
     private void showList(int from) {
         if (tokens == null) return;
         matches = tokens.match(from < cursor ? text.substring(from + 1, cursor) : "");
+        listWords = false;
+        opened(from);
+    }
+
+    private void showWords(RuleWords.Place place) {
+        matches = Tokens.match(place.words(), text.substring(place.from(), cursor), 0, false);
+        listWords = true;
+        opened(place.from());
+    }
+
+    private void opened(int from) {
         listOpen = !matches.isEmpty();
         listFrom = from;
         listPick = 0;
         listTop = 0;
+        listKeyed = false;
         listStale = true;
     }
 
@@ -469,6 +503,10 @@ public class MultilineTextField implements CustomUIPanelPlugin {
     private boolean accept() {
         String name = matches.get(listPick).token().name();
         int end = Math.max(cursor, listFrom < cursor ? RuleNames.end(text, listFrom) : cursor);
+        if (listWords) {
+            end = cursor;
+            while (end < text.length() && !Character.isWhitespace(text.charAt(end))) end++;
+        }
         int from = listFrom;
         closeList();
         if (text.substring(from, end).equals(name)) {

@@ -2,6 +2,7 @@ package dialogueeditor.tools;
 
 import dialogueeditor.rules.RowChecks;
 import dialogueeditor.rules.RowEdits;
+import dialogueeditor.rules.RowWords;
 import dialogueeditor.rules.RuleFiles;
 import dialogueeditor.rules.RuleNames;
 import dialogueeditor.rules.RulesCsv;
@@ -39,6 +40,7 @@ public final class RulesCsvChecks {
         checkAppend();
         checkNames();
         checkRowChecks();
+        checkWords();
         for (String arg : args) checkFile(Path.of(arg));
         System.out.println("Rules csv: " + checks + " checks passed");
     }
@@ -401,7 +403,60 @@ public final class RulesCsvChecks {
         checkRowsWith(path, original, csv);
         checkHeads(path, original);
         checkLoads(path, csv);
+        checkCells(path, original, csv);
         System.out.println(path + ": " + rows.size() + " rows, parsed in " + parseMs + " ms, " + edited + " edits verified");
+    }
+
+    // the read of single columns gives the cells of a full read, row by row
+    private static void checkCells(Path path, byte[] original, RulesCsv csv) {
+        String[] names = {"conditions", "script", "options", "nosuchcolumn"};
+        long start = System.nanoTime();
+        List<String[]> cells = RulesCsv.cells(original, names);
+        long ms = (System.nanoTime() - start) / 1_000_000;
+        int at = 0;
+        for (RulesCsv.Row row : csv.rows()) {
+            if (row.comment()) continue;
+            require(at < cells.size(), path + " cells has row " + row.value(0));
+            for (int i = 0; i < names.length; i++) {
+                String expected = row.value(csv.column(names[i]));
+                require(cells.get(at)[i].equals(expected == null ? "" : expected), path + " cells reads " + names[i] + " of " + row.value(0));
+            }
+            at++;
+        }
+        require(at == cells.size(), path + " cells has no extra rows");
+        RuleFiles.Words words = RuleFiles.words(original);
+        require(!words.commands().isEmpty() || !words.options().isEmpty(), path + " has commands or options");
+        System.out.println(path + ": " + cells.size() + " rows by column in " + ms + " ms, " + words.commands().size() + " commands, " + words.options().size() + " options");
+    }
+
+    private static void checkWords() {
+        byte[] file = bytes("\ufeff" + HEADER + "a1,T,\"$option == go\n!Cmd $x\nIsSeen score:5\",\"FireAll Menu\r\nAddText \"\"Hi, you\"\"\n$a = 1\",Text,\"go:Go \"\"now\"\"\n10:stay:Stay\n#x:y\",\n"
+                + "#c1,T,Hidden,Hidden,,hidden:No,\n\r\nb1,T,,,\u201cq\u201d,\u2018go\u2019:Again\nc1,T");
+        List<String[]> cells = RulesCsv.cells(file, "options", "script", "id", "missing");
+        require(cells.size() == 3, "cells skip comment rows and empty lines");
+        require(cells.get(0)[0].equals("go:Go \"now\"\n10:stay:Stay\n#x:y") && cells.get(0)[1].equals("FireAll Menu\nAddText \"Hi, you\"\n$a = 1"), "cells take quotes off and drop \\r");
+        require(cells.get(0)[2].equals("a1") && cells.get(0)[3].isEmpty(), "cells in the order named, a missing column reads empty");
+        require(cells.get(1)[0].equals("'go\u2019:Again") && cells.get(2)[0].isEmpty() && cells.get(2)[2].equals("c1"), "curly single reads as ', short last row");
+        RuleFiles.Words words = RuleFiles.words(file);
+        require(words.commands().equals(Set.of("Cmd", "IsSeen", "FireAll", "AddText")), "commands of conditions and script");
+        require(words.options().keySet().equals(Set.of("go", "stay", "'go\u2019")) && words.options().get("go").equals("Go \"now\""), "options with their first label");
+
+        require(place(RowWords.Cell.SCRIPT, "Fire|").equals("0 COMMAND") && place(RowWords.Cell.SCRIPT, "$a = 1\n  Add|Text x").equals("9 COMMAND"), "first word of a script line");
+        require(place(RowWords.Cell.SCRIPT, "FireBest Open|").equals("9 TRIGGER") && place(RowWords.Cell.SCRIPT, "FireAll |").equals("8 TRIGGER"), "trigger behind FireBest and FireAll");
+        require(place(RowWords.Cell.SCRIPT, "SetEnabled go|").equals("11 OPTION") && place(RowWords.Cell.SCRIPT, "$option = go|").equals("10 OPTION"), "option id in a script");
+        require(place(RowWords.Cell.SCRIPT, "SetEnabled go fa|") == null && place(RowWords.Cell.SCRIPT, "AddText \"Fire|") == null, "no list for other values or inside a quote");
+        require(place(RowWords.Cell.SCRIPT, "$a|") == null && place(RowWords.Cell.SCRIPT, "#Fire|") == null && place(RowWords.Cell.SCRIPT, "# Fire|") == null, "no list in a $name or a comment line");
+        require(place(RowWords.Cell.CONDITIONS, "!Is|").equals("1 COMMAND") && place(RowWords.Cell.CONDITIONS, "! Is|").equals("2 COMMAND"), "command behind a !");
+        require(place(RowWords.Cell.CONDITIONS, "$option == g|").equals("11 OPTION") && place(RowWords.Cell.CONDITIONS, "$option != |").equals("11 OPTION"), "option id in conditions");
+        require(place(RowWords.Cell.CONDITIONS, "$x == g|") == null && place(RowWords.Cell.CONDITIONS, "FireBest O|") == null, "conditions take no trigger");
+        require(place(RowWords.Cell.TRIGGER, "Open|").equals("0 TRIGGER") && place(RowWords.Cell.TRIGGER, "Open I|") == null, "trigger field");
+    }
+
+    // the caret stands at the |
+    private static String place(RowWords.Cell cell, String text) {
+        int caret = text.indexOf('|');
+        RowWords.Place place = RowWords.at(cell, text.replace("|", ""), caret);
+        return place == null ? null : place.from() + " " + place.kind();
     }
 
     // the read by needle finds every row a full read has for a trigger, and reads those rows the same
