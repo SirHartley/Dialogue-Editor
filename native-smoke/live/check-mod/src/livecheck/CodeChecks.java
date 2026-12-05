@@ -132,7 +132,7 @@ public final class CodeChecks {
             c.frames(10);
         });
         steps.add(c -> {
-            c.expect(Global.getSector().getCampaignUI().showInteractionDialog(new Plugin(), Global.getSector().getPlayerFleet()), "java dialog opens");
+            c.expect(Global.getSector().getCampaignUI().showInteractionDialog(new Plugin(), De.fixtureTarget()), "java dialog opens");
             c.frames(10);
         });
         steps.add(c -> {

@@ -529,9 +529,12 @@ public final class TextWarnChecks {
             c.eq(tone(), "green", "Advanced Apply without a warning is green");
             Tools.type(AdvancedChecks.field("text"), "Advanced  text one.");
             c.eq(tone(), "yellow", "warning before the row switch");
-            c.expect(AdvancedChecks.pick("de_adv_alt") || AdvancedChecks.pick("de_adv_x"), "another row can be picked");
-            c.note("after picking another row: '" + De.status() + "' " + tone() + ", warning " + De.get(AdvancedChecks.adv(), "warning", String.class));
+            De.call(AdvancedChecks.adv(), "newRow", MethodType.methodType(void.class));
+            Tools.rebuild();
+            c.note("after picking a new row: '" + De.status() + "' " + tone() + ", warning " + De.get(AdvancedChecks.adv(), "warning", String.class));
             c.expect(!De.status().startsWith("Two spaces"), "picking another row clears the warning");
+            De.call(AdvancedChecks.adv(), "remove", MethodType.methodType(void.class));
+            Tools.rebuild();
             AdvancedChecks.pick("de_adv");
             c.note("back on de_adv: '" + De.status() + "' " + tone());
             c.expect(!De.status().startsWith("Two spaces"), "back on the row, the warning of the dropped typing is gone");
