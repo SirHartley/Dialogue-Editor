@@ -1,5 +1,6 @@
 package dialogueeditor.tools;
 
+import dialogueeditor.rules.RowChecks;
 import dialogueeditor.rules.RowEdits;
 import dialogueeditor.rules.RuleFiles;
 import dialogueeditor.rules.RuleNames;
@@ -37,6 +38,7 @@ public final class RulesCsvChecks {
         checkIndex();
         checkAppend();
         checkNames();
+        checkRowChecks();
         for (String arg : args) checkFile(Path.of(arg));
         System.out.println("Rules csv: " + checks + " checks passed");
     }
@@ -270,6 +272,57 @@ public final class RulesCsvChecks {
     }
 
     // every id read alone must give the row and line of the full read
+    private static void checkRowChecks() {
+        require(RowChecks.row("$option == a\n\n#note\n!$b score:5\nCmd $x 1\n!Cmd \"a b\"\n$n >= -2", "$a = true 0\n$n++\nunset $a\nAddText \"x == y\"",
+                "a:Go\n#x\n10:b:Stay") == null, "a row the loader reads has no problem");
+        bad(RowChecks.lines("Conditions", "$option == a\n$x = 1", false), "Conditions line 2: = sets", "= in conditions");
+        bad(RowChecks.lines("Conditions", "$a\n=", false), "Conditions line 2: an operator needs", "lone = in conditions");
+        bad(RowChecks.lines("Script", "$x == 1", true), "Script line 1: == compares", "== in script");
+        bad(RowChecks.lines("Conditions", "$a\n \n$b", false), "Conditions line 2: a line of only spaces", "line of only spaces");
+        bad(RowChecks.lines("Conditions", "$a == 1 != 2", false), "Conditions line 1: more than one", "two operators");
+        bad(RowChecks.lines("Script", "$a = b = c", true), "Script line 1: more than one", "two = in script");
+        bad(RowChecks.lines("Conditions", "Cmd == 1", false), "Conditions line 1: an operator needs", "operator on a command");
+        bad(RowChecks.lines("Conditions", "$a ==", false), "Conditions line 1: nothing after the ==", "missing second value");
+        bad(RowChecks.lines("Conditions", "!", false), "Conditions line 1: nothing after the !", "lone !");
+        bad(RowChecks.lines("Conditions", "$a score:x", false), "Conditions line 1: score:", "score without a number");
+        bad(RowChecks.lines("Conditions", "score:2", false), "Conditions line 1: only a score", "score alone");
+        bad(RowChecks.lines("Script", "AddText \"open", true), "Script line 1: a quote", "open quote");
+        bad(RowChecks.lines("Script", "AddText a\\", true), "Script line 1: a \\", "escape at the end");
+        require(RowChecks.lines("Script", "$a += 1\n$b - 2", true) == null, "operators the game does not know are plain tokens");
+        bad(RowChecks.options("a:Go\n$b:Stay"), "Option 2: an id can not start with $", "$ option id");
+        bad(RowChecks.options("a:Go: now"), "Option 1: a label can not hold a colon", "colon in a label");
+        bad(RowChecks.options("1:a:Go:now"), "Option 1: a label can not hold a colon", "colon in an ordered label");
+        bad(RowChecks.options("a:Go\n \nb:Stay"), "Option 2: needs an id", "option line of only spaces");
+        bad(RowChecks.options("just text"), "Option 1: needs an id", "option without a colon");
+        require(RowChecks.options("") == null && RowChecks.lines("Script", "", true) == null, "empty cells have no problem");
+    }
+
+    private static void bad(String problem, String start, String message) {
+        require(problem != null && problem.startsWith(start), message + (problem == null ? "" : " (" + problem + ")"));
+    }
+
+    // the game loads its own files, so no row of them may have a problem
+    private static void checkLoads(Path path, RulesCsv csv) {
+        int id = csv.column("id");
+        int conditions = csv.column("conditions");
+        int script = csv.column("script");
+        int options = csv.column("options");
+        int rows = 0;
+        for (RulesCsv.Row row : csv.rows()) {
+            String rowId = row.value(id);
+            if (row.comment() || rowId == null || rowId.trim().isEmpty()) continue;
+            String problem = RowChecks.row(cell(row, conditions), cell(row, script), cell(row, options));
+            if (problem != null) throw new IllegalStateException(path + " row " + rowId + ": " + problem);
+            rows++;
+        }
+        require(rows > 0, path + " rows pass the loader checks");
+    }
+
+    private static String cell(RulesCsv.Row row, int column) {
+        String value = column < 0 ? null : row.value(column);
+        return value == null ? "" : value;
+    }
+
     private static void checkRowsOfFile(Path path, byte[] original, RulesCsv csv) {
         Set<String> ids = new HashSet<>();
         List<RulesCsv.Row> rows = new ArrayList<>();
@@ -315,6 +368,7 @@ public final class RulesCsvChecks {
         checkRowsOfFile(path, original, csv);
         checkRowsWith(path, original, csv);
         checkHeads(path, original);
+        checkLoads(path, csv);
         System.out.println(path + ": " + rows.size() + " rows, parsed in " + parseMs + " ms, " + edited + " edits verified");
     }
 

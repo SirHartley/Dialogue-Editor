@@ -5,7 +5,7 @@ import java.util.List;
 
 public final class ScriptTokens {
 
-    public record Token(String string, boolean variable, int start, int end) {
+    public record Token(String string, boolean variable, boolean operator, int start, int end) {
 
     }
 
@@ -36,11 +36,12 @@ public final class ScriptTokens {
             if (c == '"' && !escaped) {
                 inQuote = !inQuote;
                 if (!inQuote && current.length() == 0) {
-                    result.add(new Token("", false, start < 0 ? at : start, i + 1));
+                    result.add(new Token("", false, false, start < 0 ? at : start, i + 1));
                 } else if (current.length() > 0) {
                     String text = current.toString();
                     int end = inQuote ? at : i + 1;
-                    result.add(new Token(text, inQuote && text.startsWith("$"), start, end));
+                    boolean variable = inQuote && text.startsWith("$");
+                    result.add(new Token(text, variable, inQuote && inOperator && !variable, start, end));
                 }
                 inOperator = false;
                 current.setLength(0);
@@ -51,7 +52,7 @@ public final class ScriptTokens {
             if (!inQuote && (c == ' ' || c == '\t')) {
                 if (current.length() > 0) {
                     String text = current.toString();
-                    result.add(new Token(text, text.startsWith("$"), start, at));
+                    result.add(new Token(text, text.startsWith("$"), inOperator && !text.startsWith("$"), start, at));
                 }
                 inOperator = false;
                 current.setLength(0);
@@ -62,7 +63,7 @@ public final class ScriptTokens {
             if (!inQuote && !inOperator && isOperator(c) && (c != '-' || !isDigit(next))) {
                 if (current.length() > 0) {
                     String text = current.toString();
-                    result.add(new Token(text, text.startsWith("$"), start, at));
+                    result.add(new Token(text, text.startsWith("$"), false, start, at));
                 }
                 current.setLength(0);
                 inOperator = true;
@@ -72,7 +73,7 @@ public final class ScriptTokens {
             }
 
             if (!inQuote && inOperator && !isOperator(c)) {
-                if (current.length() > 0) result.add(new Token(current.toString(), false, start, at));
+                if (current.length() > 0) result.add(new Token(current.toString(), false, true, start, at));
                 current.setLength(0);
                 inOperator = false;
                 start = at;
@@ -87,7 +88,7 @@ public final class ScriptTokens {
         if (inQuote) throw new IllegalArgumentException("Unmatched quotes in line: " + line);
         if (current.length() > 0) {
             String text = current.toString();
-            result.add(new Token(text, text.startsWith("$") && !inOperator, start, line.length()));
+            result.add(new Token(text, text.startsWith("$"), inOperator && !text.startsWith("$"), start, line.length()));
         }
         return result;
     }
