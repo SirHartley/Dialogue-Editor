@@ -413,10 +413,11 @@ public final class EditorPanel {
         }
     }
 
+    // once added, the element is as high as its content; the window's height is the scroller's
     static void restoreScroll(TooltipMakerAPI element, float offset) {
         ScrollPanelAPI scroller = element == null ? null : element.getExternalScroller();
         if (scroller == null) return;
-        float max = Math.max(0f, element.getHeightSoFar() - element.getPosition().getHeight());
+        float max = Math.max(0f, element.getPosition().getHeight() - scroller.getPosition().getHeight());
         scroller.setYOffset(Math.max(0f, Math.min(max, offset)));
     }
 

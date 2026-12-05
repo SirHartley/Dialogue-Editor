@@ -28,12 +28,17 @@ public class RulesReloadPatch {
     private static String wanted;
     private static boolean loaded;
 
-    // the handler finds the loader by shape from inside the rules class; a failed load leaves the path with the rules read up to the bad row and throws
+    // the handler finds the loader by shape from inside the rules class; a failed load leaves the path with the rules read up to the bad row and throws with the loader's own message
     public static void reload(String rulesPath, InteractionDialogAPI dialog, Map<String, MemoryAPI> memory) {
         wanted = rulesPath;
         loaded = false;
         try {
             Global.getSector().getRules().getAllMatching(null, DOOR, dialog, memory);
+        } catch (RuntimeException ex) {
+            // the loader's exception arrives wrapped by the method handle call
+            Throwable root = ex;
+            while (root.getCause() != null && root.getCause() != root) root = root.getCause();
+            throw new IllegalStateException(root.getMessage() == null ? root.toString() : root.getMessage(), ex);
         } finally {
             wanted = null;
         }
