@@ -292,7 +292,7 @@ public final class EditorPanel {
     private void restored(String message) {
         if (open != this) return;
         refresh();
-        status(message, message.contains("could not") ? Misc.getHighlightColor() : Misc.getPositiveHighlightColor());
+        status(message, message.contains("not restored") ? Misc.getHighlightColor() : Misc.getPositiveHighlightColor());
         rebuild();
     }
 
@@ -655,12 +655,12 @@ public final class EditorPanel {
         boolean bad = problem != null;
         String message;
         if (bad) {
-            message = NOT_LOADED + file.shortName() + ", " + problem + " Fix the row and reload, the game keeps the rules it has.";
+            message = "Not loaded: " + file.shortName() + ", " + problem + " Fix the row and reload, the game keeps the rules it has.";
         } else {
             try {
                 RulesReloadPatch.reload(file.relative(), dialog, LiveRules.memory(dialog));
                 PendingEdits.loaded(file.relative());
-                message = "Loaded " + file.relative() + " again.";
+                message = "Loaded " + file.shortName() + " again.";
             } catch (RuntimeException ex) {
                 log.error("Dialogue editor: loading " + file.relative() + " again failed", ex);
                 bad = true;
@@ -668,7 +668,7 @@ public final class EditorPanel {
             }
             DialogueTracker.reloaded();
         }
-        if (!dropped.isEmpty()) message = "Dropped " + String.join(", ", dropped) + ". " + message;
+        if (!dropped.isEmpty()) message = bad ? "Dropped " + String.join(", ", dropped) + ". " + message : message + " Dropped " + String.join(", ", dropped) + ".";
         refresh();
         setStatus(message, bad ? Ui.neg() : dropped.isEmpty() ? Misc.getPositiveHighlightColor() : Misc.getHighlightColor());
         rebuild();
