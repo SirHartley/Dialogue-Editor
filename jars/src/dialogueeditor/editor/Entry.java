@@ -62,7 +62,8 @@ abstract class Entry {
             state.append(SEP).append("also in ").append(String.join(", ", mods)).append(", not loaded");
         }
         RuleAPI rule = rule();
-        if (rule != null && !DialogueTracker.stale(rule) && !source.matches(rule.getTrigger(), rule.getText())) state.append(SEP).append("file changed since the game loaded it");
+        if (PendingEdits.restored(source)) state.append(SEP).append("edit from the last session, shows after Save");
+        else if (rule != null && !DialogueTracker.stale(rule) && !source.matches(rule.getTrigger(), rule.getText())) state.append(SEP).append("file changed since the game loaded it");
         return state.toString();
     }
 
@@ -88,8 +89,10 @@ abstract class Entry {
     }
 
     static void stage(RuleFiles.Source source, String column, UnaryOperator<String> change, String note, boolean text, boolean live) {
-        source.cell(column, change.apply(source.cell(column)));
-        PendingEdits.add(new PendingEdits.Edit(source.file(), source.rowId(), column, change, note, text, live));
+        String before = source.cell(column);
+        String after = change.apply(before);
+        source.cell(column, after);
+        PendingEdits.add(new PendingEdits.Edit(source.file(), source.rowId(), column, change, note, text, live, before, after, false));
     }
 
     // the edit reaches the rule the game runs; not after the game read its rules again, and not for a row no rule in memory came from

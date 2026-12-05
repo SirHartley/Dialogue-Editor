@@ -19,8 +19,9 @@ import java.util.function.UnaryOperator;
 // staged cell changes, written to the files on save; kept until saved so closing the editor loses nothing
 public final class PendingEdits {
 
-    // live: the running game already has the change, so Save need not load the file again
-    public record Edit(RuleFiles.RuleFile file, String rowId, String column, UnaryOperator<String> change, String note, boolean text, boolean live) {
+    // live: the running game already has the change, so Save need not load the file again. before and after are the cell around this edit, kept for EditJournal
+    public record Edit(RuleFiles.RuleFile file, String rowId, String column, UnaryOperator<String> change, String note, boolean text, boolean live,
+                       String before, String after, boolean restored) {
 
     }
 
@@ -82,6 +83,28 @@ public final class PendingEdits {
 
     public static void add(Edit edit) {
         edits.add(edit);
+        EditJournal.store();
+    }
+
+    public static List<Edit> edits() {
+        return new ArrayList<>(edits);
+    }
+
+    public static List<Copy> copies() {
+        return new ArrayList<>(copies);
+    }
+
+    // a row with an edit from the last session; the game shows it once Save loads the file
+    public static boolean restored(RuleFiles.Source source) {
+        for (Edit edit : edits) {
+            if (edit.restored() && edit.file().path().equals(source.file().path()) && edit.rowId().equals(source.rowId())) return true;
+        }
+        return false;
+    }
+
+    // the cells of a new row changed in place
+    public static void changed() {
+        EditJournal.store();
     }
 
     // a reopened editor reads the files again, so unsaved edits are played onto the fresh cells
@@ -96,14 +119,17 @@ public final class PendingEdits {
     public static void add(Copy copy) {
         copies.add(copy);
         copied.put(key(copy.target(), copy.origin().rowId()), new String[]{copy.origin().file().modName(), copy.target().relative()});
+        EditJournal.store();
     }
 
     public static void add(Added row) {
         added.add(row);
+        EditJournal.store();
     }
 
     public static void remove(Added row) {
         added.remove(row);
+        EditJournal.store();
     }
 
     public static List<Added> added() {
@@ -183,6 +209,7 @@ public final class PendingEdits {
         edits.clear();
         copies.clear();
         added.clear();
+        EditJournal.store();
     }
 
     // one line per file; a file that fails keeps its edits and the others still save
@@ -222,6 +249,7 @@ public final class PendingEdits {
                 report.add("Not saved, " + file.label() + ": " + ex.getMessage());
             }
         }
+        EditJournal.store();
         return report;
     }
 

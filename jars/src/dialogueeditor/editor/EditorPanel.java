@@ -140,6 +140,7 @@ public final class EditorPanel {
         ((UIPanelAPI) dialog).addComponent(root);
         advanced = reopenAdvanced;
         place();
+        EditJournal.offer(dialog, this::restored);
         load(true);
         if (advanced && status.isEmpty()) advancedView.status();
         rebuild();
@@ -157,7 +158,7 @@ public final class EditorPanel {
     private void keepOnTop() {
         UIPanelAPI host = (UIPanelAPI) dialog;
         List<UIComponentAPI> children = host.getChildrenCopy2();
-        if (VanillaWarning.showing() || children.isEmpty() || children.get(children.size() - 1) == root) return;
+        if (Popup.showing() || children.isEmpty() || children.get(children.size() - 1) == root) return;
         host.removeComponent(root);
         host.addComponent(root);
         place();
@@ -249,7 +250,7 @@ public final class EditorPanel {
 
     // once per install, the first time an open editor lists a vanilla row that can be edited
     private void warnVanilla() {
-        if (ModLocks.warned() || ModLocks.locked(null)) return;
+        if (Popup.showing() || ModLocks.warned() || ModLocks.locked(null)) return;
         boolean vanilla = false;
         for (Entry entry : entries) vanilla |= entry.source != null && entry.source.file().vanilla();
         // the Advanced view also lists the step's rows that show no text
@@ -257,7 +258,7 @@ public final class EditorPanel {
         if (!vanilla) return;
         ModLocks.setWarned();
         try {
-            VanillaWarning.show(dialog);
+            Popup.warnVanilla(dialog);
         } catch (RuntimeException ex) {
             log.warn("Dialogue editor could not show the vanilla warning", ex);
         }
@@ -275,6 +276,14 @@ public final class EditorPanel {
     }
 
     // reads the files again and keeps the selected entry
+    // the last session's unsaved edits are staged again; the list shows them on the files' text
+    private void restored(String message) {
+        if (open != this) return;
+        refresh();
+        status(message, message.contains("could not") ? Misc.getHighlightColor() : Misc.getPositiveHighlightColor());
+        rebuild();
+    }
+
     private void refresh() {
         int keep = selected;
         load(false);
