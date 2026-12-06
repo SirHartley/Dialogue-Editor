@@ -5,8 +5,8 @@
     {
         "major":1,
         "minor":0,
-        "patch":"a"
+        "patch":"b"
     },
-    "directDownloadURL":"https://github.com/SirHartley/Dialogue-Editor/releases/download/1.0.a/Dialogue.Editor-1.0.a.zip",
+    "directDownloadURL":"https://github.com/SirHartley/Dialogue-Editor/releases/download/1.0.b/Dialogue.Editor-1.0.b.zip",
     "changelogURL":"https://raw.githubusercontent.com/SirHartley/Dialogue-Editor/refs/heads/master/Changelog",
 }
