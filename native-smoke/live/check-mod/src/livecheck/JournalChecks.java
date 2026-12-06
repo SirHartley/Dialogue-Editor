@@ -70,14 +70,25 @@ public final class JournalChecks {
     static boolean outside(String name, String from, String to) {
         String now = text(name);
         if (!now.contains(from)) return false;
-        write(name, now.replaceFirst(java.util.regex.Pattern.quote(from), java.util.regex.Matcher.quoteReplacement(to)).getBytes(StandardCharsets.UTF_8));
+        raw(name, now.replaceFirst(java.util.regex.Pattern.quote(from), java.util.regex.Matcher.quoteReplacement(to)).getBytes(StandardCharsets.UTF_8));
         return true;
+    }
+
+    // written past RuleFiles, so the editor is not told
+    private static void raw(String name, byte[] bytes) {
+        try (java.nio.channels.FileChannel channel = java.nio.channels.FileChannel.open(file(name).path(), java.nio.file.StandardOpenOption.WRITE, java.nio.file.StandardOpenOption.TRUNCATE_EXISTING)) {
+            java.nio.ByteBuffer buffer = java.nio.ByteBuffer.wrap(bytes);
+            while (buffer.hasRemaining()) channel.write(buffer);
+            channel.force(true);
+        } catch (Exception e) {
+            throw new IllegalStateException("can't write " + name + " outside", e);
+        }
     }
 
     private static void append(String name, String row) {
         String now = text(name);
         String nl = now.contains("\r\n") ? "\r\n" : "\n";
-        write(name, (now + (now.endsWith("\n") ? "" : nl) + row + nl).getBytes(StandardCharsets.UTF_8));
+        raw(name, (now + (now.endsWith("\n") ? "" : nl) + row + nl).getBytes(StandardCharsets.UTF_8));
     }
 
     static String cell(String name, String row, String column) {

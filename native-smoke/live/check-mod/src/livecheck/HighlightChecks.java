@@ -394,7 +394,13 @@ public final class HighlightChecks {
             c.eq(De.status(), "Highlights are set on the shown text and AddText lines", "an option entry can't be highlighted");
             De.lock(CHECKS, true);
             De.refresh();
-            selectOpening();
+            List<String> rows = De.rows();
+            for (int i = 0; i < rows.size(); i++) {
+                if (rows.get(i).startsWith("Text |")) {
+                    De.select(i);
+                    break;
+                }
+            }
             clearStatus();
             ctrlH();
             c.note("locked mod: '" + De.status() + "'");
@@ -405,6 +411,8 @@ public final class HighlightChecks {
 
         // 360 px and cost
         steps.add(c -> {
+            De.lock(CHECKS, false);
+            De.refresh();
             selectOpening();
             text("One two three four five six.");
             for (int at : new int[]{1, 5, 9, 15, 20}) {

@@ -591,6 +591,7 @@ public final class TextWarnChecks {
         });
         steps.add(c -> c.shot("load-duplicate-600"));
         steps.add(c -> {
+            AdvancedChecks.advanced(false);
             PositionAPIHolder.narrow();
             Tools.rebuild();
             c.frames(2);

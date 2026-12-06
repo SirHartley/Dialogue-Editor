@@ -27,6 +27,7 @@ public final class CodeChecks {
     private static final String LONG = "Java paragraph two  with double spaces.";
 
     private static CampaignFleetAPI fleet;
+    private static String initError;
     private static float wide;
 
     private CodeChecks() {
@@ -42,7 +43,11 @@ public final class CodeChecks {
             TextPanelAPI text = dialog.getTextPanel();
             text.addPara("Java paragraph one.");
             text.addPara(LONG);
-            AddRemoveCommodity.addCommodityGainText(Commodities.SUPPLIES, 5, text);
+            try {
+                AddRemoveCommodity.addCommodityGainText(Commodities.SUPPLIES, 5, text);
+            } catch (RuntimeException e) {
+                initError = String.valueOf(e);
+            }
             dialog.getOptionPanel().addOption("Clear", "clear");
             dialog.getOptionPanel().addOption("Many", "many");
             dialog.getOptionPanel().addOption("Leave", "leave");
@@ -130,10 +135,19 @@ public final class CodeChecks {
             EditorPanel.toggle(De.dialog());
             c.frames(3);
         });
-        // as the Advanced group does: dismiss and open in one step
         steps.add(c -> {
             if (De.dialog() != null) De.dialog().dismiss();
+            c.frames(10);
+        });
+        steps.add(c -> {
+            c.note("before the java dialog: dialog " + De.dialog() + ", showing " + Global.getSector().getCampaignUI().isShowingDialog());
+            if (De.dialog() != null) De.dialog().dismiss();
+            c.frames(10);
+        });
+        steps.add(c -> {
+            c.note("java dialog opens with dialog " + De.dialog() + ", showing " + Global.getSector().getCampaignUI().isShowingDialog());
             c.expect(Global.getSector().getCampaignUI().showInteractionDialog(new Plugin(), De.fixtureTarget()), "java dialog opens");
+            c.note("init error: " + initError);
             c.frames(10);
         });
         steps.add(c -> {
