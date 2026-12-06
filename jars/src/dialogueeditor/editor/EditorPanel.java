@@ -64,7 +64,7 @@ public final class EditorPanel {
     static final float SET_W = 56f;
     private static final float MIN_COLOUR_W = 90f;
     private static final float TOGGLE_W = 80f;
-    private static final String NOT_LOADED = "Saved but not loaded: ";
+    private static final String NOT_LOADED = "Not loaded: ";
     private static final String LOAD_LEFT = " The game holds part of it until a later load or a restart.";
     private static final float TAB_W = 112f;
     static final float TABLE_ROW_H = 20f;
@@ -126,6 +126,11 @@ public final class EditorPanel {
     // an option click ran its rules; the list follows on the next frame, outside the click
     public static void stepShown(InteractionDialogAPI dialog) {
         if (open != null && open.dialog == dialog) open.stale = true;
+    }
+
+    // code added or cleared paragraphs of the open dialog; the list follows on the next frame
+    public static void textChanged(Object panel) {
+        if (open != null && open.dialog.getTextPanel() == panel) open.stale = true;
     }
 
     public static void dialogClosed(Object dialog) {
@@ -611,8 +616,9 @@ public final class EditorPanel {
         float textW = w - 3f * PAD - buttonW;
         RuleFiles.RuleFile target = copyable ? copyTarget(entry.source) : null;
         String reason = target == null ? null : RuleFiles.copyBlock(entry.source.file(), target);
-        LabelAPI id = Ui.line(strip, PAD, 6f, textW, LINE_H, entry.ruleId, Ui.text());
         boolean code = entry instanceof CodeEntry;
+        // a code entry's callers tooltip holds the whole id, so a cut id gets no second tooltip
+        LabelAPI id = code ? Ui.text(strip, PAD, 6f, textW, LINE_H, entry.ruleId, Ui.INS15, Ui.text(), Alignment.LMID) : Ui.line(strip, PAD, 6f, textW, LINE_H, entry.ruleId, Ui.text());
         Ui.line(strip, PAD, 30f, w - 2f * PAD, LINE_H, reason != null ? reason : entry.state(), reason != null || entry.blocked() && !code ? Ui.neg() : Ui.gray());
         if (code) Ui.tooltip(strip, (UIComponentAPI) id, 360f, TooltipMakerAPI.TooltipLocation.ABOVE, "Added by", ((CodeEntry) entry).callers().toArray(new String[0]));
         if (!copyable && reloadable(entry)) {
@@ -655,7 +661,7 @@ public final class EditorPanel {
         boolean bad = problem != null;
         String message;
         if (bad) {
-            message = "Not loaded: " + file.shortName() + ", " + problem + " Fix the row and reload, the game keeps the rules it has.";
+            message = NOT_LOADED + file.shortName() + ", " + problem + " Fix the row and reload, the game keeps the rules it has.";
         } else {
             try {
                 RulesReloadPatch.reload(file.relative(), dialog, LiveRules.memory(dialog));
