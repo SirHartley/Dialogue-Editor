@@ -770,9 +770,23 @@ public final class JournalChecks {
         });
         steps.add(c -> c.shot("reload-file-bad"));
         steps.add(c -> {
+            restoreFiles(c);
+            String now = text("rules.csv");
+            String nl = now.contains("\r\n") ? "\r\n" : "\n";
+            write("rules.csv", (now + (now.endsWith("\n") ? "" : nl) + "de_rf_bad,DETestNever,$x = 1,,Bad row.,," + nl).getBytes(StandardCharsets.UTF_8));
+            EditorPanel.toggle(De.dialog());
+            c.frames(3);
+        });
+        steps.add(c -> {
+            EditorPanel.toggle(De.dialog());
+            c.frames(5);
+        });
+        steps.add(c -> {
             int o = opening();
+            c.note("save beside a bad row: opening " + (o >= 0 ? De.state(o) : "not found"));
             if (o >= 0) De.select(o);
             De.applyText("Saved beside a bad row.");
+            c.note("staged " + PendingEdits.size());
             De.save();
             c.note("save beside a bad row: " + De.status());
             c.expect(De.status().startsWith("Not loaded: ") && De.status().contains("de_rf_bad") && De.status().contains("= sets a value, use == to compare."), "save beside a bad row: status starts Not loaded and names the row");

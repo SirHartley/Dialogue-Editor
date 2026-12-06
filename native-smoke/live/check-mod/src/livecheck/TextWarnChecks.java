@@ -218,6 +218,8 @@ public final class TextWarnChecks {
         });
         steps.add(c -> {
             EditorPanel.toggle(De.dialog());
+            // the editor reopens in Advanced when an earlier group closed it there
+            AdvancedChecks.advanced(false);
             c.frames(5);
         });
 

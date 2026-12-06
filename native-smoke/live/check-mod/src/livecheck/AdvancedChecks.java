@@ -925,6 +925,7 @@ public final class AdvancedChecks {
         steps.add(c -> c.shot("adv-360"));
         steps.add(c -> {
             PendingEdits.clear();
+            advanced(false);
             EditorPanel.toggle(De.dialog());
             De.dialog().dismiss();
             De.quiet();
