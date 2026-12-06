@@ -9,6 +9,9 @@ Loading the game's own rules.csv again after a save takes about 2 seconds
 
 --------------------------- Changelog -----------------------------
 
+1.0.b - UNRELEASED
+Adjusted - Edit text field twice as tall (the editor reaches higher)
+
 1.0.a
 Added - Dialogue editor: Ctrl+E in a dialog opens an editor for the current text and options
 Added - Entries show their mod, rules file and line, vanilla rows too
