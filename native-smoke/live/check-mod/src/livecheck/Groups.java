@@ -22,6 +22,9 @@ public final class Groups {
                 case "refuse":
                     all.addAll(RefuseChecks.steps());
                     break;
+                case "tall":
+                    all.addAll(TallChecks.steps());
+                    break;
                 case "width":
                     all.addAll(WidthChecks.steps());
                     break;
