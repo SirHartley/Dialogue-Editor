@@ -61,6 +61,7 @@ public final class EditorPanel {
     private static final float FOLD_W = 20f;
     private static final float INDENT = 14f;
     private static final float MIN_FIELD_H = 40f;
+    private static final float GROW = 70f;
     static final float SET_W = 56f;
     private static final float MIN_COLOUR_W = 90f;
     private static final float TOGGLE_W = 80f;
@@ -100,6 +101,7 @@ public final class EditorPanel {
     // the Advanced view covers the dialog's text, so the editor is closed to read it and comes back as it was
     private static boolean reopenAdvanced;
     private final float leanW;
+    private final float grow;
     private final AdvancedView advancedView = new AdvancedView(this);
     private String targetId;
     private TooltipMakerAPI modsElement;
@@ -147,7 +149,10 @@ public final class EditorPanel {
         PositionAPI text = textPanel.getPosition();
         float room = host.getX() + host.getWidth() - text.getX() - text.getWidth() - 20f;
         leanW = Math.round(Math.max(360f, Math.min(WIDTH, room)));
-        float h = Math.round(text.getHeight());
+        // the options run under the text panel up to 800 px wide, so the editor grows up past its top, as far as the screen allows
+        float above = host.getY() + host.getHeight() - text.getY() - text.getHeight();
+        grow = Math.max(0f, Math.min(GROW, Math.round(above - MARGIN)));
+        float h = Math.round(text.getHeight()) + grow;
         root = Global.getSettings().createCustom(leanW, h, new Root());
         ((UIPanelAPI) dialog).addComponent(root);
         advanced = reopenAdvanced;
@@ -158,12 +163,12 @@ public final class EditorPanel {
         rebuild();
     }
 
-    // right of the dialog's text panel, 10 px apart; the Advanced view starts at the text panel's left edge and covers it
+    // right of the dialog's text panel, 10 px apart, bottoms aligned; the Advanced view starts at the text panel's left edge and covers it
     private void place() {
         UIComponentAPI textPanel = (UIComponentAPI) dialog.getTextPanel();
         float textW = Math.round(textPanel.getPosition().getWidth());
         root.getPosition().setSize(advanced ? textW + 10f + leanW : leanW, root.getPosition().getHeight());
-        root.getPosition().rightOfTop(textPanel, advanced ? -textW : 10f);
+        root.getPosition().rightOfTop(textPanel, advanced ? -textW : 10f).setYAlignOffset(grow);
     }
 
     // the dialog adds fleet info and pictures as its own children, after the editor, and tells no one; the panels iterate a copy of their children
@@ -563,7 +568,8 @@ public final class EditorPanel {
         float colourH = colourRows(iw, PRESETS) * (COLOUR_FIELD_H + 4f) - 4f;
         float pitch = ROW_H + ROW_GAP;
         float room = entryY - GAP - y - SECTION - Math.max(MIN_FIELD_H, COLOUR_FIELD_H + GAP + colourH);
-        int rows = (int) Math.floor(Math.min(h * 0.27f + ROW_GAP, room + ROW_GAP - 2f) / pitch);
+        // the list sizes from the text panel's height, what the editor grew goes to the field
+        int rows = (int) Math.floor(Math.min((h - grow) * 0.27f + ROW_GAP, room + ROW_GAP - 2f) / pitch);
         // a narrow panel with an option's three colour rows gives up half the space under the list for a second row
         float under = rows < 2 && room + SECTION - GAP + ROW_GAP - 2f >= 2f * pitch ? GAP : SECTION;
         if (under < SECTION) rows = 2;

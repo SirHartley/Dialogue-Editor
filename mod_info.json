@@ -3,7 +3,7 @@
     "name": "Dialogue.Editor",
     "author": "SirHartley",
     "utility": true,
-    "version": "1.0.a",
+    "version": "1.0.b",
     "description": "Edit dialogue text and options in game and write the changes back into your mod's rules.csv. Ctrl+E in a dialog.",
     "gameVersion": "0.98.5a-RC6",
     "jars": ["jars/DialogueEditor.jar"],
