@@ -22,6 +22,7 @@ public final class DialogueTracker {
     private static final int RULE_LIMIT = 200;
     private static final int SHOWN_LIMIT = 80;
     private static final int CALLERS = 3;
+    private static final String GAME_CODE = "game code";
     // their paragraphs are claimed as rule text by the redirects
     private static final Set<String> RULE_TEXT = Set.of(FireBest.class.getName(), FireAll.class.getName(), AddText.class.getName(), AddTextSmall.class.getName());
 
@@ -131,11 +132,22 @@ public final class DialogueTracker {
         List<String> callers = new ArrayList<>();
         for (StackWalker.StackFrame frame : frames) {
             String name = frame.getClassName();
+            if (engine(name)) {
+                // the game's own paragraph, such as the echo of a clicked option, names no code anyone can change
+                if (callers.isEmpty()) return false;
+                if (!callers.get(callers.size() - 1).equals(GAME_CODE)) callers.add(GAME_CODE);
+                continue;
+            }
             String where = name.substring(name.lastIndexOf('.') + 1) + "." + frame.getMethodName();
             callers.add(frame.getLineNumber() > 0 ? where + " line " + frame.getLineNumber() : where);
         }
         add(new Shown(textPanel, null, null, null, paragraph.getText(), paragraph, callers));
         return true;
+    }
+
+    // engine classes outside the api have obfuscated names that change with every build
+    private static boolean engine(String name) {
+        return name.startsWith("com.fs.") && !name.startsWith("com.fs.starfarer.api.");
     }
 
     private static boolean skipped(String name, String panel) {
