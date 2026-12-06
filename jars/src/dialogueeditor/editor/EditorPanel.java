@@ -128,6 +128,11 @@ public final class EditorPanel {
         if (open != null && open.dialog == dialog) open.stale = true;
     }
 
+    // code added or cleared paragraphs of the open dialog; the list follows on the next frame
+    public static void textChanged(Object panel) {
+        if (open != null && open.dialog.getTextPanel() == panel) open.stale = true;
+    }
+
     public static void dialogClosed(Object dialog) {
         if (open == null || open.dialog != dialog) return;
         Ui.dropTooltips();

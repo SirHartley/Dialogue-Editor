@@ -122,12 +122,12 @@ public final class DialogueTracker {
         add(new Shown(textPanel, id, rule(id), command, token.string, paragraph, null));
     }
 
-    // the nearest frames outside the panel, PatchLib, this mod and the jdk name the code
-    public static void codeText(Object panel, Object label) {
-        if (!(panel instanceof TextPanelAPI textPanel) || !(label instanceof LabelAPI paragraph)) return;
+    // the nearest frames outside the panel, PatchLib, this mod and the jdk name the code; false when the paragraph is not recorded as code
+    public static boolean codeText(Object panel, Object label) {
+        if (!(panel instanceof TextPanelAPI textPanel) || !(label instanceof LabelAPI paragraph)) return false;
         String own = panel.getClass().getName();
         List<StackWalker.StackFrame> frames = StackWalker.getInstance().walk(stream -> stream.filter(frame -> !skipped(frame.getClassName(), own)).limit(CALLERS).toList());
-        if (frames.isEmpty() || RULE_TEXT.contains(frames.get(0).getClassName())) return;
+        if (frames.isEmpty() || RULE_TEXT.contains(frames.get(0).getClassName())) return false;
         List<String> callers = new ArrayList<>();
         for (StackWalker.StackFrame frame : frames) {
             String name = frame.getClassName();
@@ -135,6 +135,7 @@ public final class DialogueTracker {
             callers.add(frame.getLineNumber() > 0 ? where + " line " + frame.getLineNumber() : where);
         }
         add(new Shown(textPanel, null, null, null, paragraph.getText(), paragraph, callers));
+        return true;
     }
 
     private static boolean skipped(String name, String panel) {
