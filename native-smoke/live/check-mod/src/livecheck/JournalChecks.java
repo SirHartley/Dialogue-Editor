@@ -761,10 +761,27 @@ public final class JournalChecks {
             c.eq(De.press("Reload file"), null, "Reload file can be pressed");
             c.note("reload file with a bad row: " + De.status());
             c.expect(De.status().startsWith("Not loaded: ") && De.status().contains("Fix the row and reload"), "a row the loader stops on is named and nothing loads");
+            c.expect(De.status().contains("row de_rf_bad: Conditions line 1: = sets a value, use == to compare."), "reload file: the bad row and the short = wording");
             c.expect(dialogueeditor.tracking.DialogueTracker.rule("de_open") == null || !String.valueOf(dialogueeditor.tracking.DialogueTracker.rule("de_open").getText()).contains("bad row"), "the game keeps the rules it has");
+            String shown = Tools.text();
+            c.note("600 px reload file status as shown: " + shown.lines().filter(l -> l.startsWith("Not loaded")).toList());
+            c.expect(shown.replace('\n', ' ').contains("use == to compare."), "600 px: the reload file status is whole up to compare.");
             c.frames(2);
         });
         steps.add(c -> c.shot("reload-file-bad"));
+        steps.add(c -> {
+            int o = opening();
+            if (o >= 0) De.select(o);
+            De.applyText("Saved beside a bad row.");
+            De.save();
+            c.note("save beside a bad row: " + De.status());
+            c.expect(De.status().startsWith("Not loaded: ") && De.status().contains("de_rf_bad") && De.status().contains("= sets a value, use == to compare."), "save beside a bad row: status starts Not loaded and names the row");
+            String shown = Tools.text();
+            c.note("600 px save status as shown: " + shown.lines().filter(l -> l.startsWith("Not loaded")).toList());
+            c.expect(shown.replace('\n', ' ').contains("use == to compare."), "600 px: the save status is whole up to compare.");
+            c.frames(2);
+        });
+        steps.add(c -> c.shot("save-bad-row"));
 
         // live flag after a load of the path
         steps.add(c -> {

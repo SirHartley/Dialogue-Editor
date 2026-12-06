@@ -449,8 +449,8 @@ public final class AdvancedChecks {
             refused(c, "empty id", () -> Tools.type(field("id"), ""), "A row needs an id.");
             refused(c, "empty trigger", () -> Tools.type(field("trigger"), ""), "A row needs a trigger.");
             refused(c, "id with #", () -> Tools.type(field("id"), "#de_adv"), "#");
-            refused(c, "= in conditions", () -> Tools.type(field("conditions"), "$option == de_adv\n$de_x = 1"), null);
-            refused(c, "== in script", () -> Tools.type(field("script"), "$de_x == 1"), null);
+            refused(c, "= in conditions", () -> Tools.type(field("conditions"), "$option == de_adv\n$de_x = 1"), "= sets a value, use == to compare.");
+            refused(c, "== in script", () -> Tools.type(field("script"), "$de_x == 1"), "== compares, use = to set a value.");
             refused(c, "lone = line", () -> Tools.type(field("conditions"), "$option == de_adv\n="), null);
             refused(c, "$ option id", () -> Tools.type(option(0, "id"), "$de_adv_x"), null);
             refused(c, "unknown command in script", () -> Tools.type(field("script"), "NotACommand"), "Script line 1: NotACommand is not a command.");
@@ -670,7 +670,7 @@ public final class AdvancedChecks {
             apply();
             double ms = timed(De::save);
             c.note("save beside a broken row: " + String.format("%.1f", ms) + " ms; " + De.status());
-            c.expect(De.status().startsWith("Saved but not loaded") && De.status().contains("Fix the row and save again"), "a broken row stops the load, status starts with the problem");
+            c.expect(De.status().startsWith("Not loaded: ") && De.status().contains("Fix the row and save again"), "a broken row stops the load, status starts with the problem");
             c.eq(fileCell("rules.csv", "de_adv_alt", "text"), "Advanced alt text changed.", "the edit is saved");
             String altOptions = fileCell("rules.csv", "de_adv_alt", "options");
             c.note("de_adv_alt options after save: " + altOptions.replace('\n', '|'));

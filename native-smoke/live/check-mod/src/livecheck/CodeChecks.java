@@ -14,6 +14,7 @@ import com.fs.starfarer.api.impl.campaign.rulecmd.AddRemoveCommodity;
 import com.fs.starfarer.api.ui.ButtonAPI;
 import com.fs.starfarer.api.ui.LabelAPI;
 import dialogueeditor.editor.EditorPanel;
+import dialogueeditor.editor.MultilineTextField;
 import dialogueeditor.tracking.DialogueTracker;
 
 import java.lang.invoke.MethodType;
@@ -29,6 +30,8 @@ public final class CodeChecks {
     private static CampaignFleetAPI fleet;
     private static String initError;
     private static float wide;
+    private static Object entriesBefore;
+    private static String typed;
 
     private CodeChecks() {
     }
@@ -54,6 +57,7 @@ public final class CodeChecks {
         }
 
         public void optionSelected(String label, Object data) {
+            dialog.addOptionSelectedText(data);
             if ("clear".equals(data)) {
                 dialog.getTextPanel().clear();
                 dialog.getTextPanel().addPara("After the clear.");
@@ -99,6 +103,33 @@ public final class CodeChecks {
         return -1;
     }
 
+    @SuppressWarnings("unchecked")
+    private static List<String> callers(int i) {
+        return (List<String>) De.call(De.entries().get(i), "callers", MethodType.methodType(List.class));
+    }
+
+    // every code entry: the nearest caller is mod or api code, no obfuscated name, one "game code" line per run
+    private static String badCallers() {
+        List<String> rows = De.rows();
+        for (int i = 0; i < rows.size(); i++) {
+            if (!rows.get(i).startsWith("Code |")) continue;
+            List<String> callers = callers(i);
+            if (callers.isEmpty() || callers.get(0).equals("game code")) return rows.get(i) + " starts with " + callers;
+            for (int j = 0; j < callers.size(); j++) {
+                String one = callers.get(j);
+                if (j > 0 && one.equals("game code") && callers.get(j - 1).equals("game code")) return rows.get(i) + " has two game code lines " + callers;
+                if (one.equals("game code")) continue;
+                String cls = one.substring(0, Math.max(0, one.indexOf('.')));
+                if (cls.length() <= 2 || one.contains("<init>") && cls.length() <= 3 || !one.chars().allMatch(ch -> ch < 128)) return rows.get(i) + " names engine code " + callers;
+            }
+        }
+        return null;
+    }
+
+    private static boolean stale() {
+        return (Boolean) De.get(De.panel(), "stale", boolean.class);
+    }
+
     private static String source(int i) {
         return (String) De.call(De.entries().get(i), "source", MethodType.methodType(String.class));
     }
@@ -130,8 +161,25 @@ public final class CodeChecks {
             c.note("fixture rows: " + De.rows());
             c.eq(code(), List.of(), "rule text and option rows are not listed as Code");
             De.click("Go to A", "de_a");
+            c.frames(3);
+        });
+        steps.add(c -> {
             c.note("step A rows: " + De.rows());
-            c.eq(code(), List.of(), "no Code entries in a rules step");
+            c.eq(code(), List.of(), "no Code entries in a rules step, the option echo is not listed");
+            int o = De.find("Text |");
+            if (o >= 0) De.select(o);
+            Object before = De.get(De.panel(), "entries", List.class);
+            MultilineTextField f = TokenChecks.field();
+            Tools.type(f, f.getText() + " typed");
+            typed = f.getText();
+            c.frames(5);
+            c.note("typing in a rules step: entries kept " + (before == De.get(De.panel(), "entries", List.class)));
+            entriesBefore = before;
+        });
+        steps.add(c -> {
+            c.expect(entriesBefore == De.get(De.panel(), "entries", List.class), "typing in a rules dialog reads no list again");
+            c.eq(TokenChecks.field().getText(), typed, "the typed text stays");
+            c.expect(!stale(), "no stale flag after typing");
             EditorPanel.toggle(De.dialog());
             c.frames(3);
         });
@@ -172,6 +220,9 @@ public final class CodeChecks {
                 List<String> callers = (List<String>) De.call(De.entries().get(one), "callers", MethodType.methodType(List.class));
                 c.note("callers of one: " + callers);
                 c.expect(callers.size() >= 1 && callers.size() <= 3, "1 to 3 callers for the tooltip");
+                String bad = badCallers();
+                c.note("java dialog callers: " + bad);
+                c.eq(bad, null, "java dialog: no obfuscated caller names, no engine-first entry");
                 De.select(one);
             }
             if (gain >= 0) {
@@ -213,19 +264,35 @@ public final class CodeChecks {
             long start = System.nanoTime();
             De.dialog().getPlugin().optionSelected("Clear", "clear");
             c.note("clear option: " + String.format("%.1f", (System.nanoTime() - start) / 1e6) + " ms");
+            c.expect(stale(), "clear and new text mark the list stale");
             c.frames(5);
         });
         steps.add(c -> {
-            c.note("after clear: " + code());
+            c.note("after clear, no ctrl+e: " + code());
             c.eq(code("Java paragraph one."), -1, "clear drops the earlier Code entries");
             c.expect(code("After the clear.") >= 0, "text after the clear is listed");
+            c.eq(code("Clear"), -1, "the echo of the clicked option is not listed");
+            c.expect(!stale(), "the list was read again on its own");
             long start = System.nanoTime();
             De.dialog().getPlugin().optionSelected("Many", "many");
             double ms = (System.nanoTime() - start) / 1e6;
             c.note("200 java paragraphs with the patch: " + String.format("%.1f", ms) + " ms, " + String.format("%.3f", ms / 200) + " ms each");
+            c.expect(stale(), "200 paragraphs mark the list stale");
+            start = System.nanoTime();
+            De.call(De.panel(), "reload", MethodType.methodType(void.class));
+            c.note("one list read after 200 paragraphs: " + String.format("%.1f", (System.nanoTime() - start) / 1e6) + " ms");
+            c.frames(3);
+        });
+        steps.add(c -> {
+            List<String> all = code();
+            c.note("code rows after 200 paragraphs, no ctrl+e: " + all.size() + ", first " + (all.isEmpty() ? null : all.get(0)) + ", last " + (all.isEmpty() ? null : all.get(all.size() - 1)));
+            c.expect(code("Many 199.") >= 0, "the last of 200 paragraphs is listed");
+            c.eq(all.size(), 80, "Code entries stop at the 80 limit");
+            String bad = badCallers();
+            c.eq(bad, null, "after many: no obfuscated caller names");
             TextPanelAPI panel = De.dialog().getTextPanel();
             LabelAPI label = panel.addPara("Timing label.");
-            start = System.nanoTime();
+            long start = System.nanoTime();
             for (int i = 0; i < 200; i++) DialogueTracker.codeText(panel, label);
             c.note("DialogueTracker.codeText alone: " + String.format("%.3f", (System.nanoTime() - start) / 1e6 / 200) + " ms each");
             c.frames(5);
@@ -255,6 +322,9 @@ public final class CodeChecks {
             c.note("fleet dialog rows: " + De.rows() + "; code " + code());
             c.expect(!code().isEmpty(), "the fleet encounter lists Code entries");
             c.expect(code().stream().anyMatch(s -> s.contains("FleetInteractionDialogPluginImpl") || s.contains("FleetEncounterContext")), "a Code entry names the fleet interaction code");
+            String bad = badCallers();
+            c.note("fleet callers: " + bad);
+            c.eq(bad, null, "fleet dialog: no obfuscated caller names, no engine-first entry");
             c.frames(2);
         });
         steps.add(c -> c.shot("code-fleet"));
@@ -276,6 +346,8 @@ public final class CodeChecks {
         });
         steps.add(c -> {
             c.note("market rows: " + De.rows() + "; code " + code());
+            c.expect(code().stream().anyMatch(s -> s.startsWith("PrintDescription.execute line 38")), "the market lists PrintDescription.execute line 38");
+            c.eq(badCallers(), null, "market: no obfuscated caller names");
             c.frames(2);
         });
         steps.add(c -> c.shot("code-market"));
