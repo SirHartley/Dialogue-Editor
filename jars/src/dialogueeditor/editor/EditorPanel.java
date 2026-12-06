@@ -64,7 +64,7 @@ public final class EditorPanel {
     static final float SET_W = 56f;
     private static final float MIN_COLOUR_W = 90f;
     private static final float TOGGLE_W = 80f;
-    private static final String NOT_LOADED = "Saved but not loaded: ";
+    private static final String NOT_LOADED = "Not loaded: ";
     private static final String LOAD_LEFT = " The game holds part of it until a later load or a restart.";
     private static final float TAB_W = 112f;
     static final float TABLE_ROW_H = 20f;
@@ -655,7 +655,7 @@ public final class EditorPanel {
         boolean bad = problem != null;
         String message;
         if (bad) {
-            message = "Not loaded: " + file.shortName() + ", " + problem + " Fix the row and reload, the game keeps the rules it has.";
+            message = NOT_LOADED + file.shortName() + ", " + problem + " Fix the row and reload, the game keeps the rules it has.";
         } else {
             try {
                 RulesReloadPatch.reload(file.relative(), dialog, LiveRules.memory(dialog));

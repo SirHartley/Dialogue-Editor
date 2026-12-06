@@ -97,8 +97,8 @@ public final class RowChecks {
         } else if (operator != null && !operator.equals("++") && !operator.equals("--") && tokens.size() < 3) {
             return "nothing after the " + operator + ".";
         }
-        if (!script && "=".equals(operator)) return "= sets a value and stops the file loading. Use == to compare.";
-        if (script && "==".equals(operator)) return "== compares and stops the file loading. Use = to set a value.";
+        if (!script && "=".equals(operator)) return "= sets a value, use == to compare.";
+        if (script && "==".equals(operator)) return "== compares, use = to set a value.";
         return null;
     }
 
