@@ -661,7 +661,8 @@ public final class EditorPanel {
         boolean bad = problem != null;
         String message;
         if (bad) {
-            message = NOT_LOADED + file.shortName() + ", " + problem + " Fix the row and reload, the game keeps the rules it has.";
+            // the strip of the file's entry holds Reload file, so the status leaves out the file
+            message = NOT_LOADED + problem + " Fix the row and reload, the game keeps the rules it has.";
         } else {
             try {
                 RulesReloadPatch.reload(file.relative(), dialog, LiveRules.memory(dialog));
