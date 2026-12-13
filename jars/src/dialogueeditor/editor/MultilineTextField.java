@@ -52,8 +52,6 @@ public class MultilineTextField implements CustomUIPanelPlugin {
     private static final int GRAY = 3;
     private static final int TYPED = 4;
 
-    private static boolean focusShown;
-
     private final LazyFont font;
     private final float fontSize;
     private final float lineHeight;
@@ -315,13 +313,6 @@ public class MultilineTextField implements CustomUIPanelPlugin {
         return focused;
     }
 
-    // true when a focused field advanced since the last call; campaign input runs before the ui, so this is the last frame
-    static boolean takeFocusShown() {
-        boolean shown = focusShown;
-        focusShown = false;
-        return shown;
-    }
-
     @Override
     public void positionChanged(PositionAPI position) {
         this.position = position;
@@ -329,7 +320,6 @@ public class MultilineTextField implements CustomUIPanelPlugin {
 
     @Override
     public void advance(float amount) {
-        if (focused) focusShown = true;
         blink = (blink + amount) % (2f * BLINK_TIME);
         int typing = typing();
         if (typing != typingShown) {
