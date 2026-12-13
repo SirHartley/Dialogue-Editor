@@ -9,6 +9,10 @@ Loading the game's own rules.csv again after a save takes about 2 seconds
 
 --------------------------- Changelog -----------------------------
 
+1.0.c - UNRELEASED
+Fixed - Typing in an editor field no longer triggers hotkeys in the background
+Fixed - Crash when scrolling the option lines in the Advanced view
+
 1.0.b
 Adjusted - Edit text field is twice as tall
 

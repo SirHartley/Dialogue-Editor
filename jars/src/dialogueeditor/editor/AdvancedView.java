@@ -684,11 +684,14 @@ final class AdvancedView {
             public void processInput(List<InputEventAPI> events) {
                 if (pos == null) return;
                 for (InputEventAPI event : events) {
+                    if (event.isConsumed() || !event.isMouseScrollEvent()) continue;
                     float ex = event.getX(), ey = event.getY();
                     boolean inside = ex >= pos.getX() && ex <= pos.getX() + pos.getWidth() && ey >= pos.getY() && ey <= pos.getY() + pos.getHeight();
-                    if (event.isConsumed() || !event.isMouseScrollEvent() || !inside) continue;
+                    if (!inside) continue;
+                    // a consumed event throws on getEventValue
+                    int step = event.getEventValue() > 0 ? -1 : 1;
                     event.consume();
-                    optionTop = Math.max(0, Math.min(most, optionTop + (event.getEventValue() > 0 ? -1 : 1)));
+                    optionTop = Math.max(0, Math.min(most, optionTop + step));
                     editor.redraw();
                 }
             }
