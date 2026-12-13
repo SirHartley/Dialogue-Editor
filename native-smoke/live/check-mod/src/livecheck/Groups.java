@@ -100,6 +100,9 @@ public final class Groups {
                 case "fleets":
                     all.addAll(FleetsChecks.steps());
                     break;
+                case "keys":
+                    all.addAll(KeysChecks.steps());
+                    break;
                 case "live":
                     all.addAll(LiveChecks.steps());
                     break;

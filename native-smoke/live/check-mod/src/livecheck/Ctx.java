@@ -13,6 +13,8 @@ public final class Ctx {
     public static int passed = 0;
     public static int failed = 0;
     private static int keys = 0;
+    // tells this game's wheel requests from those left in an older log
+    private static final long GAME = System.currentTimeMillis() % 1000000L;
     private static final String FLEET_GUARD = "smoke.fleetguard";
     // what the run started with: on, or off with --no-fleet-guard
     private static final boolean GUARD_DEFAULT = fleetGuardOn();
@@ -72,6 +74,12 @@ public final class Ctx {
     public void key(String key) {
         if (!key.matches("[A-Za-z0-9]+")) throw new IllegalArgumentException("key name '" + key + "': letters and digits only");
         ask("key", key + "_" + ++keys);
+    }
+
+    // real wheel notches at window pixels (De.where), + is up; answered by native-smoke/live/wheel/watch.sh beside the runner
+    public void wheel(String where, int notches) {
+        String[] xy = where.split(" ");
+        ask("wheel", "x" + xy[0] + "y" + xy[1] + "n" + (notches < 0 ? "m" : "") + Math.abs(notches) + "r" + GAME + "_" + ++keys);
     }
 
     private void ask(String kind, String name) {
